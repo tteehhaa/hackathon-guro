@@ -28,3 +28,85 @@ model Post {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ---- NDA Brief 2.0 analysis (no original text or file names are stored) ----
+
+enum AnalysisJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRY_PENDING
+}
+
+/// One logical job per (owner, idempotency key). Resends return this row.
+model AnalysisJob {
+  id             String            @id @default(cuid())
+  ownerId        String
+  idempotencyKey String
+  requestHash    String
+  documentId     String
+  status         AnalysisJobStatus @default(QUEUED)
+  attempts       Int               @default(0)
+  maxAttempts    Int               @default(3)
+  error          String?
+  analysisId     String?
+  /// Model result kept until the analysis is saved (recovery without a second call).
+  pendingResult  Json?
+  calls          Json              @default("[]")
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([ownerId, idempotencyKey])
+  @@index([ownerId, documentId])
+}
+
+/// Append-only analysis versions. A new analysis never overwrites an older one.
+model AnalysisRecord {
+  id             String   @id
+  ownerId        String
+  documentId     String
+  version        Int
+  jobId          String   @unique
+  inputHash      String
+  documentHash   String
+  reviewingParty String
+  governingLaw   String?
+  purpose        String?
+  serviceMode    String
+  modelVersion   String
+  promptVersion  String
+  rulesetVersion String
+  schemaVersion  String
+  /// Redacted analysis JSON: clause source_text is null.
+  result         Json
+  createdAt      DateTime @default(now())
+
+  @@unique([ownerId, documentId, version])
+}
+
+/// One charge per job.
+model AnalysisCharge {
+  id        String   @id @default(cuid())
+  ownerId   String
+  jobId     String   @unique
+  units     Float
+  createdAt DateTime @default(now())
+}
+
+/// Human (lawyer / internal reviewer) edits and approvals, stored beside the AI draft.
+model AnalysisHumanRevision {
+  id           String   @id @default(cuid())
+  ownerId      String
+  analysisId   String
+  reviewer     String
+  reviewerRole String
+  patch        Json
+  approved     Boolean  @default(false)
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@index([ownerId, analysisId])
+}

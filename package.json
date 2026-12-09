@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "eval": "node --experimental-strip-types --import ./scripts/register.mjs scripts/eval.ts",
     "vercel-build": "prisma generate && ([ -z \"$DATABASE_URL\" ] || prisma migrate deploy) && next build",
-    "db:local": "prisma dev"
+    "db:local": "prisma dev",
+    "test:analysis": "node --experimental-strip-types --import ./scripts/register.mjs scripts/test-analysis.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

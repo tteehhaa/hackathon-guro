@@ -24,6 +24,7 @@ export default function UploadForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [mode, setMode] = useState<"file" | "paste">("file");
 
   useEffect(() => {
     void fetch("/api/status")
@@ -66,6 +67,7 @@ export default function UploadForm() {
         return;
       }
       setText(body.text);
+      setMode("paste");
       setSource(body.source ?? "txt");
       setWarnings(body.warnings ?? []);
     } catch {
@@ -99,16 +101,22 @@ export default function UploadForm() {
     <Shell step={1}>
       <h1 className="text-[20px] font-semibold leading-7">NDA 서명 전 확인할 조항을 정리합니다</h1>
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void openSample("toxic")}
-        className={`mt-6 w-full rounded-[10px] px-4 py-3 text-sm font-semibold disabled:opacity-50 ${ready ? "border border-line bg-surface" : "bg-accent text-white"}`}
-      >
-        샘플 NDA로 시작
-      </button>
+      <div className="mt-6 grid gap-2 sm:grid-cols-3" role="group" aria-label="시작 방법">
+        <button type="button" disabled={busy} onClick={() => void openSample("toxic")} className="flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 border-accent bg-accent text-white">
+          <span className="font-semibold">샘플로 해 보기</span>
+          <span className="mt-1 text-xs opacity-90">가상 NDA로 결과를 바로 봅니다.</span>
+        </button>
+        <button type="button" disabled={busy} onClick={() => setMode("file")} aria-pressed={mode === "file"} className={`flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 bg-surface ${mode === "file" ? "border-accent" : "border-line"}`}>
+          <span className="font-semibold">파일 올리기</span>
+          <span className="mt-1 text-xs text-muted">{formats}</span>
+        </button>
+        <button type="button" disabled={busy} onClick={() => setMode("paste")} aria-pressed={mode === "paste"} className={`flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 bg-surface ${mode === "paste" ? "border-accent" : "border-line"}`}>
+          <span className="font-semibold">본문 붙여넣기</span>
+          <span className="mt-1 text-xs text-muted">최대 12,000자</span>
+        </button>
+      </div>
 
-      <p className="mt-4 text-sm">
+      <p className="mt-3 text-sm">
         <span className="text-muted">다른 샘플: </span>
         {OTHER_SAMPLES.map((sample, index) => (
           <span key={sample.id}>
@@ -120,21 +128,22 @@ export default function UploadForm() {
         ))}
       </p>
 
-      <p className="my-6 text-center text-xs text-muted">또는 문서 업로드</p>
-
-      <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragOver(false);
-          void onFile(event.dataTransfer.files?.[0] ?? null);
-        }}
-        className={`rounded-[10px] border bg-surface p-3 ${dragOver ? "border-accent" : "border-line"}`}
-      >
+      <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
+        <div
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragOver(false);
+            void onFile(event.dataTransfer.files?.[0] ?? null);
+          }}
+          className={`rounded-[10px] border bg-surface p-3 ${dragOver ? "border-accent" : "border-line"}`}
+        >
+          {mode === "file" ? (
+            <>
         <label className="flex cursor-pointer items-center justify-center rounded-[6px] border border-dashed border-line px-3 py-4 text-sm">
           파일을 끌어다 놓거나 선택해 주십시오
           <input
@@ -145,9 +154,11 @@ export default function UploadForm() {
             onChange={(event) => void onFile(event.target.files?.[0] ?? null)}
           />
         </label>
-        <p className="mt-2 text-xs text-muted">지원 형식: {formats}</p>
-        <label className="mt-3 block text-sm">
-          또는 본문 붙여 넣기
+              <p className="mt-2 text-xs text-muted">지원 형식: {formats}</p>
+            </>
+          ) : (
+        <label className="block text-sm">
+          본문 붙여 넣기
           <textarea
             value={text}
             onChange={(event) => {
@@ -159,6 +170,14 @@ export default function UploadForm() {
             className="mt-2 w-full rounded-[6px] border border-line px-3 py-2 text-[15px] leading-[26px]"
           />
         </label>
+          )}
+        </div>
+        <aside className="rounded-[10px] border border-line bg-surface p-3 text-xs leading-5" aria-label="개인정보 안내">
+          <p className="font-semibold text-sm">올리기 전에</p>
+          <p className="mt-1">원문과 파일명은 서버에 저장하지 않습니다.</p>
+          <p className="mt-1">이메일·전화번호는 지운 뒤 올려 주십시오.</p>
+          <p className="mt-1">실제 계약서 대신 가상 문서로 시험해 주십시오.</p>
+        </aside>
       </div>
       <p className="mt-2 text-xs text-muted">{text.trim().length.toLocaleString("ko-KR")} / 12,000자</p>
       {warnings.map((warning) => (

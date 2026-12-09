@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import tips from "../../data/loading-tips.json";
 
-const STEPS = ["개인정보 비식별화", "조항 분리", "리스크 판단", "근거 검증"];
+const STEPS = [
+  { label: "개인정보를 가리고 있습니다", hint: "이메일·전화번호 같은 정보는 외부로 보내지 않습니다." },
+  { label: "조항을 나누고 있습니다", hint: "제목과 번호를 기준으로 조항을 나눕니다." },
+  { label: "조항별 유불리를 보고 있습니다", hint: "받는 쪽·주는 쪽 각각에 유리한지 불리한지 봅니다." },
+  { label: "조항 간 충돌을 찾고 있습니다", hint: "기간·책임·예외 조항이 서로 어긋나는지 확인합니다." },
+];
 
 export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () => void }) {
   const slides = useMemo(() => {
@@ -40,8 +45,12 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
 
   return (
     <div className="screen-enter">
-      <ol className="space-y-1 text-sm">
-        {STEPS.map((label, index) => (
+      <h1 className="text-[22px] font-semibold leading-8">계약서를 살펴보고 있습니다</h1>
+      <p className="mt-1 text-sm text-muted">서명 전에 챙길 점을 곧 알려드리겠습니다.</p>
+      <p className="mt-3 text-sm font-medium">{STEPS[step]?.label}</p>
+      <p className="text-xs text-muted">{STEPS[step]?.hint}</p>
+      <ol className="mt-3 space-y-1 text-sm">
+        {STEPS.map(({ label }, index) => (
           <li key={label} className={index === step ? "font-semibold text-ink" : index < step ? "text-muted" : "text-muted/70"}>
             <span className={`mr-2 inline-block h-2 w-2 rounded-full ${index <= step ? "bg-accent" : "bg-line"}`} aria-hidden="true" />
             {label}
@@ -60,7 +69,7 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
           <div className="scan-shimmer pointer-events-none absolute inset-0" aria-hidden="true" />
         </div>
         <div className="space-y-2">
-          {STEPS.map((label) => (
+          {STEPS.map(({ label }) => (
             <div key={label} className="h-16 rounded-[10px] border border-line bg-surface" />
           ))}
         </div>

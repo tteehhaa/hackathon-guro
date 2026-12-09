@@ -9,6 +9,10 @@ import { normalizeText } from "@/lib/review/normalize";
 import { revisionLetter } from "@/lib/revision-letter";
 import { decodeShare, type SharePayload } from "@/lib/share";
 import { PrintReport } from "./print-report";
+import { AnalysisBrief, ClauseDetail, PARTY } from "./analysis-brief";
+import { buildAnalysis } from "@/lib/analysis/engine";
+import { reviewLabels } from "@/lib/analysis/policy";
+import type { ClauseAnalysis } from "@/lib/analysis/schema";
 import { shownFields } from "@/lib/review/level";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell, SignalMark } from "./shell";
@@ -18,7 +22,7 @@ const TONE: Record<Color, string> = {
   red: "border-[var(--sig-red-line)] bg-[var(--sig-red-soft)]",
   yellow: "border-[var(--sig-yellow-line)] bg-[var(--sig-yellow-soft)]",
   green: "border-[var(--sig-green-line)] bg-[var(--sig-green-soft)]",
-  review: "border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
+  review: "border-dashed border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
 };
 
 const SHORT: Record<Color, string> = { red: "위험", yellow: "주의", green: "양호", review: "판단 보류" };
@@ -112,6 +116,24 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
   );
   const marks = useMemo(() => (body ? buildMarks(body, sourceText, filter) : []), [body, sourceText, filter]);
   const confirmedIds = useMemo(() => new Set(Object.keys(confirmed)), [confirmed]);
+  const analysis = useMemo(
+    () => (body && sourceText ? buildAnalysis(body, sourceText, { governingLaw: screen?.governingLaw ?? null }) : null),
+    [body, sourceText, screen],
+  );
+  const { detailOf, numericOf } = useMemo(() => {
+    const detail = new Map<number, ClauseAnalysis>();
+    const numeric = new Map<string, number>();
+    if (body && analysis) {
+      for (const chunk of body.chunks) {
+        const found = analysis.clauses.find((c) => c.clause_id === chunk.stableId);
+        if (found) {
+          detail.set(chunk.id, found);
+          numeric.set(found.clause_id, chunk.id);
+        }
+      }
+    }
+    return { detailOf: detail, numericOf: numeric };
+  }, [body, analysis]);
 
   const choose = useCallback((id: string, from: "source" | "card") => {
     setSelectedId(id);
@@ -248,6 +270,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     );
   }
 
+  const p0 = analysis ? analysis.negotiation_plan.filter((item) => item.priority === "P0").length : 0;
   const done = findings.filter((finding) => confirmed[String(finding.clause_id)]).length;
   const structure = screen?.partyStructure === "mutual" ? "쌍방" : screen?.partyStructure === "unilateral" ? "일방" : "";
   const core = screen ? `핵심 조항 ${screen.coreClauses.found}/${screen.coreClauses.total}` : "";
@@ -279,6 +302,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         const open = selectedId === id;
         const chunk = body.chunks.find((item) => item.id === finding.clause_id);
         const shown = shownFields(finding);
+        const detail = detailOf.get(finding.clause_id);
+        const hasTiers = Boolean(detail && (detail.recommendations.minimum || detail.recommendations.recommended || detail.recommendations.strong_protection));
         return (
           <article
             key={`${finding.clause_id}-${finding.issue_type}`}
@@ -310,7 +335,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
                     </ul>
                   </>
                 ) : null}
-                {shown.suggestion ? (
+                {detail ? <ClauseDetail c={detail} /> : null}
+                {shown.suggestion && !hasTiers ? (
                   <>
                     <p className="text-[12px] font-medium">수정 예시</p>
                     <p>{shown.suggestion}</p>
@@ -354,18 +380,32 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     <Shell step={3} wide>
       <div className="no-print">
       <div className="mb-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="summary-in text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
-          <p className="text-sm">확인 완료 {done}/{findings.length}</p>
-        </div>
-        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          <button type="button" className="inline-flex" onClick={showHighRisk}>
-            <SignalMark color="red" label={`위험 ${body.summary.red}`} />
-          </button>
-          <SignalMark color="yellow" label={`주의 ${body.summary.yellow}`} />
-          <SignalMark color="green" label={`양호 ${body.summary.green}`} />
-          <SignalMark color="review" label={`판단 보류 ${body.summary.review}`} />
-        </p>
+        <section className="summary-in rounded-[12px] border border-line bg-surface p-4" aria-label="검토 요약">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[12px] text-muted">{analysis ? `${PARTY[analysis.review_context.reviewing_party]} 관점 · 준거법 ${analysis.review_context.governing_law ?? "확인되지 않음"}` : ROLE_LABEL[body.role]}</p>
+              <h1 className="mt-1 text-[26px] font-semibold leading-8">{p0 > 0 ? `서명 전 해결 ${p0}건` : leadLine(body.summary)}</h1>
+              {p0 > 0 ? <p className="mt-1 text-sm">{leadLine(body.summary)}{compare ? ` · 이전 검토 대비 ${compare}` : ""}</p> : compare ? <p className="mt-1 text-sm">이전 검토 대비 {compare}</p> : null}
+            </div>
+            <p className="text-sm">확인 완료 {done}/{findings.length}</p>
+          </div>
+          <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+            <button type="button" className="inline-flex" onClick={showHighRisk}>
+              <SignalMark color="red" label={`위험 ${body.summary.red}`} />
+            </button>
+            <SignalMark color="yellow" label={`주의 ${body.summary.yellow}`} />
+            <SignalMark color="green" label={`양호 ${body.summary.green}`} />
+            <SignalMark color="review" label={`판단 보류 ${body.summary.review}`} />
+          </p>
+          {analysis?.pre_signing_checks.length ? (
+            <p className="mt-2 text-sm"><span className="font-medium">서명 전 확인:</span> {analysis.pre_signing_checks.slice(0, 4).join(" · ")}</p>
+          ) : null}
+          <p className="mt-3 flex flex-wrap gap-2 text-[12px]">
+            {(analysis ? reviewLabels(analysis.human_review) : [body.disclaimer, body.aiNotice]).map((label) => (
+              <span key={label} className="rounded-[6px] border border-line px-2 py-0.5">{label}</span>
+            ))}
+          </p>
+        </section>
         <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-sm">
           {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
             <button key={value} type="button" disabled={busy} onClick={() => void loadReview(value, false)} className={`rounded-[6px] border px-2 py-1 ${body.role === value ? "border-accent bg-surface font-semibold" : "border-line"}`}>
@@ -381,7 +421,6 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
         </div>
         {body.confidentialityOnly ? <p className="mt-2 text-sm">비밀유지 조항만 검토했습니다.</p> : null}
-        {compare ? <p className="mt-1 text-sm text-muted">이전 검토 대비: {compare}</p> : null}
         {busy ? <p className="mt-1 text-xs text-muted">결과를 다시 불러오는 중입니다.</p> : null}
       </div>
       <div className="no-print mb-3 flex gap-2 md:hidden">
@@ -445,6 +484,22 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       </div>
       {message ? <p className="mt-2 text-sm">{message}</p> : null}
       {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
+      {analysis ? (
+        <AnalysisBrief
+          analysis={analysis}
+          onPick={(clauseId) => {
+            const id = numericOf.get(clauseId);
+            if (id === undefined) return;
+            setFilter("all");
+            setSelectedId(String(id));
+            window.setTimeout(() => {
+              document.querySelector(".review-grid")?.scrollIntoView({ block: "start" });
+              document.getElementById(`card-${id}`)?.scrollIntoView({ block: "nearest" });
+              document.getElementById(`src-clause-${id}`)?.scrollIntoView({ block: "nearest" });
+            }, 0);
+          }}
+        />
+      ) : null}
       </div>
       {letterOpen && letter ? (
         <div className="no-print fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-label="수정 요청서">
