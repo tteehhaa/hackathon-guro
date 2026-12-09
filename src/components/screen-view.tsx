@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { readDraft, readPrefs, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
+import { readDraftFor, readPrefs, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
 import { normalizeText } from "@/lib/review/normalize";
 import { chunkDocument } from "@/lib/review/chunk";
 import { PURPOSE_LABEL, ROLE_LABEL, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
@@ -35,9 +35,9 @@ function locate(text: string, quote: string) {
   return null;
 }
 
-export default function ScreenView() {
+export default function ScreenView({ docId = "" }: { docId?: string }) {
   const router = useRouter();
-  const [draft] = useState<Draft | null>(() => (typeof window === "undefined" ? null : readDraft()));
+  const [draft] = useState<Draft | null>(() => (typeof window === "undefined" ? null : readDraftFor(docId)));
   const [report, setReport] = useState<ScreenReport | null>(null);
   const [error, setError] = useState("");
   const [role, setRole] = useState<Role>("receiving");
@@ -95,7 +95,8 @@ export default function ScreenView() {
         return;
       }
       saveCurrent(body);
-      router.push("/review");
+      const doc = typeof window === "undefined" ? "" : sessionStorage.getItem("nda-signal:active") ?? "";
+      router.push(doc ? `/review?doc=${doc}` : "/review");
     } catch {
       setError("검토를 시작하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -179,7 +180,7 @@ export default function ScreenView() {
       <div className="mt-5 space-y-2">
         {report.isNda.verdict === "nda" || forceNda || (ambiguous && accepted) ? (
           <button type="button" disabled={busy} onClick={() => void startReview(false)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            {busy ? "검토를 준비하는 중" : "AI 검토 시작"}
+            {busy ? "검토를 준비하는 중" : "검토 시작"}
           </button>
         ) : null}
         {ambiguous && !accepted ? (

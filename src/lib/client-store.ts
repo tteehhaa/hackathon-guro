@@ -1,3 +1,5 @@
+import { shouldResetDocument } from "./document-session";
+import { normalizeText } from "./review/normalize";
 import type { Purpose, ReviewBody, Role, ScreenReport } from "./types";
 
 const DRAFT = "nda-signal:draft";
@@ -6,6 +8,7 @@ const CURRENT = "nda-signal:current";
 const CACHE = "nda-signal:cache";
 const PREFS = "nda-signal:prefs";
 const LAST = "nda-signal:last";
+const ACTIVE = "nda-signal:active";
 
 export type Draft = {
   text: string;
@@ -32,6 +35,38 @@ function readJson<T>(store: Storage, key: string): T | null {
   }
 }
 
+export function activeDocId() {
+  if (typeof window === "undefined") return "";
+  return sessionStorage.getItem(ACTIVE) ?? "";
+}
+
+export async function browserDocId(text: string) {
+  const bytes = new TextEncoder().encode(normalizeText(text));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+/** Store a new document and drop the previous screening/review pointers when the id changes. */
+export async function activateDraft(draft: Draft) {
+  const id = await browserDocId(draft.text);
+  const previous = sessionStorage.getItem(ACTIVE);
+  sessionStorage.setItem(`${DRAFT}:${id}`, JSON.stringify(draft));
+  sessionStorage.setItem(DRAFT, JSON.stringify(draft));
+  if (shouldResetDocument(previous, id)) {
+    sessionStorage.removeItem(SCREEN);
+    sessionStorage.removeItem(CURRENT);
+  }
+  sessionStorage.setItem(ACTIVE, id);
+  window.dispatchEvent(new Event("nda-draft"));
+  return id;
+}
+
+export function readDraftFor(docId: string): Draft | null {
+  if (typeof window === "undefined") return null;
+  if (!docId) return readDraft();
+  return readJson<Draft>(sessionStorage, `${DRAFT}:${docId}`) ?? null;
+}
+
 export function saveDraft(draft: Draft) {
   sessionStorage.setItem(DRAFT, JSON.stringify(draft));
 }
@@ -42,7 +77,15 @@ export function readDraft(): Draft | null {
 }
 
 export function saveScreen(report: ScreenReport) {
-  sessionStorage.setItem(SCREEN, JSON.stringify(report));
+  const json = JSON.stringify(report);
+  sessionStorage.setItem(SCREEN, json);
+  sessionStorage.setItem(`${SCREEN}:${report.docHash}`, json);
+}
+
+export function readScreenFor(docId: string): ScreenReport | null {
+  if (typeof window === "undefined") return null;
+  if (!docId) return readScreen();
+  return readJson<ScreenReport>(sessionStorage, `${SCREEN}:${docId}`);
 }
 
 export function readScreen(): ScreenReport | null {
@@ -51,10 +94,18 @@ export function readScreen(): ScreenReport | null {
 }
 
 export function saveCurrent(body: ReviewBody) {
-  sessionStorage.setItem(CURRENT, JSON.stringify(body));
+  const json = JSON.stringify(body);
+  sessionStorage.setItem(CURRENT, json);
+  sessionStorage.setItem(`${CURRENT}:${body.docHash}`, json);
   const cache = readJson<Record<string, ReviewBody>>(sessionStorage, CACHE) ?? {};
   cache[body.reviewKey] = body;
   sessionStorage.setItem(CACHE, JSON.stringify(cache));
+}
+
+export function readCurrentFor(docId: string): ReviewBody | null {
+  if (typeof window === "undefined") return null;
+  if (!docId) return readCurrent();
+  return readJson<ReviewBody>(sessionStorage, `${CURRENT}:${docId}`);
 }
 
 export function readCurrent(): ReviewBody | null {

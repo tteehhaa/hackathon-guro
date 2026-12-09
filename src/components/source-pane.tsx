@@ -4,6 +4,12 @@ import type { KeyboardEvent } from "react";
 
 export type MarkKind = "red" | "yellow" | "green" | "review" | "core" | "decisive";
 
+export type SourceDetail = {
+  title: string;
+  reason: string;
+  suggestion: string;
+};
+
 export type SourceMark = {
   id: string;
   start: number;
@@ -13,6 +19,7 @@ export type SourceMark = {
   kind: MarkKind;
   label: string;
   aria: string;
+  detail?: SourceDetail;
 };
 
 const RANK: Record<MarkKind, number> = { red: 0, yellow: 1, review: 2, decisive: 3, core: 4, green: 5 };
@@ -46,6 +53,7 @@ export function SourcePane({
 
   const nodes = [];
   let cursor = 0;
+  let stagger = 0;
   for (const mark of used) {
     const start = Math.max(0, Math.min(text.length, mark.start));
     const end = Math.max(start, Math.min(text.length, mark.end));
@@ -58,10 +66,12 @@ export function SourcePane({
         selected={selectedId === mark.id}
         hover={hoverId === mark.id}
         confirmed={confirmedIds?.has(mark.id) ?? false}
+        delay={Math.min(stagger, 12) * 28}
         onSelect={onSelect}
         onHover={onHover}
       />,
     );
+    stagger += 1;
     cursor = end;
   }
   if (cursor < text.length) nodes.push(<span key={`p-${cursor}`}>{text.slice(cursor)}</span>);
@@ -82,6 +92,7 @@ function ClauseBlock({
   selected,
   hover,
   confirmed,
+  delay,
   onSelect,
   onHover,
 }: {
@@ -90,6 +101,7 @@ function ClauseBlock({
   selected: boolean;
   hover: boolean;
   confirmed: boolean;
+  delay: number;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 }) {
@@ -118,16 +130,40 @@ function ClauseBlock({
       onKeyDown={onKey}
       onMouseEnter={() => onHover(mark.id)}
       onMouseLeave={() => onHover(null)}
-      className={`bar-${tone} my-1 px-2 py-0.5 ${selected ? "hl-selected" : ""} ${hover ? "hl-hover" : ""}`}
-      style={{ scrollMarginTop: 56 }}
+      className={`bar-${tone} hl-in relative my-1 px-2 py-0.5 ${selected ? "z-30 hl-selected" : ""} ${hover ? "hl-hover" : ""}`}
+      style={{ scrollMarginTop: 56, animationDelay: `${delay}ms` }}
     >
-      <span className="mr-2 text-[12px] font-medium leading-[18px] text-muted">
+      <span className="sr-only">
         {mark.label}
-        {confirmed ? " · 확인" : ""}
+        {confirmed ? " 확인" : ""}
       </span>
+      {confirmed ? <span className="mr-2 text-[12px] font-medium text-muted">확인</span> : null}
       <span className={`hl hl-${tone}`}>{before}</span>
       {hasQuote ? <span className={`hl hl-quote-${tone}`}>{quote}</span> : null}
       {hasQuote ? <span className={`hl hl-${tone}`}>{after}</span> : null}
+      {selected && mark.detail ? (
+        <div
+          role="dialog"
+          aria-label={mark.detail.title}
+          className="popover absolute left-2 top-full z-30 mt-1 w-[min(24rem,calc(100%-1rem))] rounded-[10px] border border-line bg-surface p-3 text-left text-sm leading-[22px] shadow-lg"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <p className="font-semibold">{mark.detail.title}</p>
+          <p className="mt-1">{mark.detail.reason}</p>
+          {mark.detail.suggestion ? <p className="mt-2 text-muted">{mark.detail.suggestion}</p> : null}
+          <button
+            type="button"
+            className="press mt-2 text-xs text-muted underline"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect("");
+            }}
+          >
+            닫기
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

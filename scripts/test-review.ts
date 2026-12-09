@@ -7,6 +7,8 @@ import { findingsFromRules } from "../src/lib/review/rules-lite";
 import { locateQuote } from "../src/lib/review/validate";
 import { maskText } from "../src/lib/privacy/mask";
 import { findPersonalInfo } from "../src/lib/privacy/personal";
+import { screenDocument } from "../src/lib/screen/index";
+import { shouldResetDocument } from "../src/lib/document-session";
 
 function assert(condition: unknown, name: string) {
   if (!condition) throw new Error(name);
@@ -80,4 +82,13 @@ export function runFatalTests() {
   const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >>\n2 0 obj << /Type /Page >>\n/Encrypt << >>");
   const meta = pdfMeta(pdf);
   assert(meta.encrypted && meta.pages === 2, "PDF 암호와 쪽수");
+
+  const sales = readFileSync(new URL("../data/samples/not-nda-sales.md", import.meta.url), "utf8");
+  const fairReport = screenDocument(fair);
+  const salesReport = screenDocument(sales);
+  assert(fairReport.isNda.verdict === "nda", "fair는 NDA");
+  assert(shouldResetDocument(docHash(fair), docHash(sales)), "문서가 바뀌면 이전 판단을 버림");
+  assert(salesReport.isNda.verdict === "not_nda", "fair 다음 sales는 NDA 아님");
+  assert(salesReport.contractTypeGuess.label === "매매계약으로 보여요", "sales 결론은 매매계약");
+  assert(salesReport.partyStructure !== "unilateral", "sales를 일방 NDA로 두지 않음");
 }

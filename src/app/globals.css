@@ -146,9 +146,72 @@ select {
   display: none;
 }
 
+button.press,
+button {
+  transition: transform 150ms ease-out, opacity 150ms ease-out;
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+.screen-enter {
+  animation: rise 220ms ease-out both;
+}
+
+.summary-in,
+.card-in {
+  animation: rise 240ms ease-out both;
+}
+
+.card-expand {
+  animation: rise 180ms ease-out both;
+}
+
+.hl-in {
+  animation: fade-in 220ms ease-out both;
+}
+
+.popover {
+  animation: pop 180ms ease-out both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

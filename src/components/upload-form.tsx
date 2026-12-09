@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { saveDraft } from "@/lib/client-store";
+import { activateDraft } from "@/lib/client-store";
 import { MIN_CHARS } from "@/lib/types";
 import { Shell } from "./shell";
 
@@ -42,8 +42,8 @@ export default function UploadForm() {
         setError(body.error?.message ?? "샘플을 불러오지 못했어요.");
         return;
       }
-      saveDraft({ text: body.text, source: "sample", sampleId: id, warnings: [] });
-      router.push("/screen");
+      const doc = await activateDraft({ text: body.text, source: "sample", sampleId: id, warnings: [] });
+      router.push(`/screen?doc=${doc}`);
     } catch {
       setError("샘플을 불러오지 못했어요.");
     } finally {
@@ -75,7 +75,7 @@ export default function UploadForm() {
     }
   }
 
-  function goScreen() {
+  async function goScreen() {
     if (!consent) {
       setError("가상 또는 공개 문서만 올린다는 동의가 필요해요.");
       return;
@@ -88,8 +88,8 @@ export default function UploadForm() {
       setError("문서가 너무 길어요(12,000자 이하).");
       return;
     }
-    saveDraft({ text, source, warnings });
-    router.push("/screen");
+    const doc = await activateDraft({ text, source, warnings });
+    router.push(`/screen?doc=${doc}`);
   }
 
   const ready = consent && text.trim().length >= MIN_CHARS && text.length <= 12000;
@@ -184,7 +184,7 @@ export default function UploadForm() {
       <button
         type="button"
         disabled={busy || !ready}
-        onClick={goScreen}
+        onClick={() => void goScreen()}
         className={`mt-4 w-full rounded-[10px] px-4 py-3 text-sm font-semibold disabled:opacity-40 ${ready ? "bg-accent text-white" : "border border-line bg-surface"}`}
       >
         {busy ? "읽는 중" : "1차 확인하기"}

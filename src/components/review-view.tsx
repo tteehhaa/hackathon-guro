@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { clearRecords, confirmClause, confirmMap, readCached, readCurrent, readDraft, readLast, readScreen, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
+import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readScreenFor, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
 import { normalizeText } from "@/lib/review/normalize";
 import { decodeShare, encodeShare, shareFromReview, type SharePayload } from "@/lib/share";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
@@ -40,33 +40,33 @@ function leadLine(summary: ReviewBody["summary"]) {
   return `초록 ${summary.green}개 — 특별한 문제 없음`;
 }
 
-export default function ReviewView() {
+export default function ReviewView({ docId = "" }: { docId?: string }) {
   const [body, setBody] = useState<ReviewBody | null>(() => {
     if (typeof window === "undefined" || window.location.hash.startsWith("#v1")) return null;
-    return readCurrent();
+    return readCurrentFor(docId);
   });
-  const [screen] = useState<ScreenReport | null>(() => (typeof window === "undefined" ? null : readScreen()));
+  const [screen] = useState<ScreenReport | null>(() => (typeof window === "undefined" ? null : readScreenFor(docId)));
   const [share, setShare] = useState<SharePayload | null>(null);
   const [purpose, setPurpose] = useState<Purpose>(() => {
     if (typeof window === "undefined" || window.location.hash.startsWith("#v1")) return "sign";
-    return readCurrent()?.purpose ?? "sign";
+    return readCurrentFor(docId)?.purpose ?? "sign";
   });
   const [confirmed, setConfirmed] = useState<Record<string, string>>(() => {
     if (typeof window === "undefined") return {};
-    const current = readCurrent();
+    const current = readCurrentFor(docId);
     return current ? confirmMap(current.docHash) : {};
   });
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [compare] = useState(() => {
     if (typeof window === "undefined" || window.location.hash.startsWith("#v1")) return "";
-    const current = readCurrent();
+    const current = readCurrentFor(docId);
     const last = readLast();
     if (!current || !last || last.h === current.docHash.slice(0, 8)) return "";
     const delta = current.summary.red - last.summary.red;
     return `지난번보다 빨강 ${delta > 0 ? "+" : ""}${delta}`;
   });
-  const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraft()?.text ?? "")));
+  const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraftFor(docId)?.text ?? "")));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Color | "all">("all");
@@ -80,7 +80,7 @@ export default function ReviewView() {
       });
       return;
     }
-    const current = readCurrent();
+    const current = readCurrentFor(docId);
     if (!current) return;
     saveLast({
       h: current.docHash.slice(0, 8),
@@ -88,7 +88,7 @@ export default function ReviewView() {
       at: new Date().toISOString(),
       top: current.findings.filter((finding) => finding.color === "red").slice(0, 3).map((finding) => finding.issue),
     });
-  }, []);
+  }, [docId]);
 
   const findings = useMemo(() => {
     if (!body) return [];
@@ -149,7 +149,7 @@ export default function ReviewView() {
 
   async function changeRole(role: Role) {
     if (!body || busy) return;
-    const draft = readDraft();
+    const draft = readDraftFor(docId) ?? readDraft();
     setBody(recolor(body, role));
     const cached = readCached(keyFor(body.reviewKey, role));
     if (cached) {
@@ -254,7 +254,7 @@ export default function ReviewView() {
           <article
             key={`${finding.clause_id}-${finding.issue_type}`}
             id={`card-${id}`}
-            className={`rounded-[10px] border px-3 py-3 ${TONE[finding.color]} ${open ? "hl-selected" : ""} ${hoverId === id ? "hl-hover" : ""}`}
+            className={`card-in rounded-[10px] border px-3 py-3 ${TONE[finding.color]} ${open ? "hl-selected" : ""} ${hoverId === id ? "hl-hover" : ""}`}
             style={{ scrollMarginTop: 12 }}
             onMouseEnter={() => setHoverId(id)}
             onMouseLeave={() => setHoverId(null)}
@@ -265,12 +265,12 @@ export default function ReviewView() {
                 <span className="text-[12px] text-muted">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}{confirmed[id] ? " · 확인" : ""}</span>
               </div>
               <h2 className="mt-1 text-[16px] font-semibold leading-6">
-                [{SHORT[finding.color]}] {chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`}
+                {chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`}
               </h2>
               <p className="text-sm leading-[22px]">{finding.issue}</p>
             </button>
             {open ? (
-              <div className="mt-2 space-y-2 text-sm leading-[22px]">
+              <div className="card-expand mt-2 space-y-2 text-sm leading-[22px]">
                 {finding.color === "review" ? <p>원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항입니다. 사람이 직접 확인해 주세요.</p> : null}
                 <p>{purpose === "report" ? finding.reason : purpose === "amend" ? null : finding.reason}</p>
                 <p className="text-[12px] font-medium">{purpose === "amend" ? "상대에게 보낼 수정 문구" : purpose === "report" ? "내부 보고용 한 줄" : "서명 전에 확인할 점"}</p>
@@ -314,7 +314,7 @@ export default function ReviewView() {
     <Shell step={3} wide>
       <div className="mb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
+          <h1 className="summary-in text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
           <p className="text-sm">확인 {done}/{findings.length}</p>
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
@@ -357,7 +357,10 @@ export default function ReviewView() {
               selectedId={selectedId}
               hoverId={hoverId}
               confirmedIds={confirmedIds}
-              onSelect={(id) => choose(id, "source")}
+              onSelect={(id) => {
+                if (!id || id === selectedId) setSelectedId(null);
+                else choose(id, "source");
+              }}
               onHover={setHoverId}
             />
           ) : (
@@ -442,8 +445,13 @@ function buildMarks(body: ReviewBody, text: string, filter: Color | "all"): Sour
       quoteStart,
       quoteEnd,
       kind: finding.color,
-      label: `[${SHORT[finding.color]}]`,
+      label: `${SHORT[finding.color]} ${COLOR_LABEL[finding.color]}`,
       aria: `${chunk.number} ${chunk.heading}, ${SHORT[finding.color]} ${COLOR_LABEL[finding.color]}`,
+      detail: {
+        title: `${COLOR_LABEL[finding.color]} · ${finding.issue}`,
+        reason: finding.reason,
+        suggestion: finding.suggestion && finding.suggestion !== "No change suggested." ? finding.suggestion : "",
+      },
     });
   }
   return marks;
