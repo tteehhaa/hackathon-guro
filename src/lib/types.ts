@@ -1,5 +1,5 @@
 export const RULES_VERSION = "r2";
-export const PROMPT_VERSION = "p3";
+export const PROMPT_VERSION = "p4";
 export const DISCLAIMER = "법률 자문이 아닌 검토 보조";
 export const AI_NOTICE = "AI 초안 — 사람 확인 전";
 export const MIN_CHARS = 80;
@@ -107,6 +107,21 @@ export type FindingDetail = {
   priority_reason: string;
   revision_options: { minimum: RevisionOption; recommended: RevisionOption; strong: RevisionOption } | null;
   source_references: { quote: string; start: number; end: number }[];
+  /** How other clauses change this clause's effect, as the model read the whole contract. Clause ids are checked. */
+  related_clauses: { clause_id: number; effect: string }[];
+};
+
+/** How another clause changes this clause's effect for one party. */
+export type FindingInteraction = {
+  clause_ids: number[];
+  for_party: "receiving" | "disclosing";
+  tone: "unfavorable" | "favorable";
+  effect: string;
+  /** True when this interaction raised the party's colour for this clause. */
+  raised: boolean;
+  source: "rules" | "ai";
+  /** Rule revisions for the party this interaction burdens, used when the clause has none for that party. */
+  tiers?: Record<"minimum" | "recommended" | "strong", { text_en: string; change: string; protects: string; burden: "LOW" | "MEDIUM" | "HIGH" }>;
 };
 
 export type Finding = {
@@ -124,7 +139,12 @@ export type Finding = {
   quote: string;
   quote_span: { start: number; end: number } | null;
   confidence: "high" | "medium" | "low";
-  source: "ai" | "rules" | "prepared";
+  /** rules: rule engine only. ai: model only (no rule matched). rules+ai: rule detection with model context analysis. */
+  source: "ai" | "rules" | "prepared" | "rules+ai";
+  /** rules+ai only: both colour sets, kept so a person can see where rule and model disagree. */
+  signals?: { rule: Record<Role, Color>; ai: Record<Role, Color> };
+  /** Effects of other clauses on this one (rules interaction pass). */
+  interactions?: FindingInteraction[];
   /** Model-written structured analysis (validated). Absent for rule findings: the analysis engine fills it from rules. */
   detail?: FindingDetail;
 };

@@ -53,18 +53,18 @@ await test("receiving party analysis", () => {
 await test("disclosing party analysis differs on the same clause", () => {
   assert(disc.review_context.reviewing_party === "DISCLOSING_PARTY", "party");
   assert(clause(disc, "Article 5").risk_level === "HIGH", "residuals high for disclosing");
-  assert(clause(recv, "Article 5").risk_level === "LOW", "residuals low for receiving");
+  assert(clause(recv, "Article 5").risk_level === "MEDIUM", "residuals medium for receiving (memory boundary x liability), not a mirror of HIGH");
   assert(clause(disc, "Article 6").risk_level === "LOW", "non-solicit low for disclosing");
 });
 
 await test("favorable / unfavorable classification", () => {
-  const residual = clause(recv, "Article 5");
-  assert(residual.party_assessment.receiving_party === "FAVORABLE" && residual.party_assessment.disclosing_party === "UNFAVORABLE", "residual positions");
-  assert(residual.client_view.favorable.length > 0 && residual.client_view.unfavorable.length === 0, "client view favorable");
+  const solicit = clause(disc, "Article 6");
+  assert(solicit.party_assessment.disclosing_party === "FAVORABLE" && solicit.party_assessment.receiving_party === "UNFAVORABLE", "non-solicit positions");
+  assert(solicit.client_view.favorable.length > 0 && solicit.client_view.unfavorable.length === 0, "client view favorable");
   const purpose = clause(recv, "Article 2");
   assert(purpose.party_assessment.customary && purpose.party_assessment.receiving_party === "NEUTRAL", "customary clause is neutral");
   // Favoring the other side alone is not "risk": a clause unfavorable to the counterparty stays LOW.
-  assert(clause(recv, "Article 9").risk_level === "LOW", "retention favoring receiving is not risk for receiving");
+  assert(clause(disc, "Article 8").risk_level === "LOW", "indemnity favoring disclosing is not risk for disclosing");
 });
 
 await test("cross-clause findings detect effects, not shared words", () => {
@@ -403,7 +403,7 @@ await test("[6] cross-clause conflicts detected, each with clauses, risk, quotes
   return analyse(capped, "receiving").then((a) => {
     const cap = a.cross_clause_findings.find((f) => f.type === "CONFLICT");
     assert(cap && cap.clause_ids.length === 2 && cap.risk_level === "HIGH" && cap.evidence.every((e) => e.quote) && cap.negotiation_needed, "cap vs unlimited indemnity");
-    for (const f of recv.cross_clause_findings) assert((f.type === "MISSING_PROTECTION" || f.clause_ids.length >= 1) && f.description && f.impact && f.evidence.length === f.clause_ids.length, `${f.type} complete`);
+    for (const f of recv.cross_clause_findings) assert(f.clause_ids.length >= 2 && f.category && f.burdened_party && f.description && f.impact && f.evidence.length === f.clause_ids.length, `${f.type} complete`);
   });
 });
 
@@ -463,6 +463,73 @@ await test("[12] UI / API compatibility: old fields intact, new fields present, 
   }
   const items = { required: [...FINDING_SCHEMA.properties.findings.items.required] as string[] };
   assert(items.required.includes("detail") && items.required.includes("colors"), "response schema");
+});
+
+/* ---------------- 2.0 logic fixes ---------------- */
+
+await test("[13] Article 5 x Article 1: interplay reaches both clause evaluations", () => {
+  const r5 = clause(recv, "Article 5");
+  assert(r5.risk_level === "MEDIUM" && r5.negotiation_tier === "SHOULD_NEGOTIATE", `receiving Art.5 ${r5.risk_level} ${r5.negotiation_tier}`);
+  assert(r5.interactions.some((x) => x.changes_risk && x.for_party === "RECEIVING_PARTY" && /unaided memory/.test(x.effect)), "receiving: memory boundary x strict liability / indemnity");
+  assert(r5.client_view.favorable.length > 0 && r5.client_view.unfavorable.length > 0, "receiving sees both sides of Art.5");
+  assert(r5.recommendations.recommended?.text_en.includes("Unaided memory"), "receiving gets a definition revision");
+  const d1 = clause(disc, "Article 1");
+  assert(d1.interactions.some((x) => x.for_party === "DISCLOSING_PARTY" && x.with_clause_ids.includes(clause(disc, "Article 5").clause_id)), "disclosing Art.1 notes Art.5");
+  assert(d1.client_view.unfavorable.some((t) => /잔존 지식/.test(t)), "disclosing Art.1 protection weakened");
+});
+
+await test("[14] Article 9 retention: impact on both parties, not a plain favorable", () => {
+  const r9 = clause(recv, "Article 9");
+  assert(r9.risk_level === "MEDIUM" && r9.negotiation_tier === "SHOULD_NEGOTIATE", `receiving Art.9 ${r9.risk_level}`);
+  assert(r9.client_view.favorable.length > 0 && r9.client_view.unfavorable.some((t) => /무과실|배상|기한/.test(t)), "receiving: no return burden but retained copies stay exposed");
+  const d9 = clause(disc, "Article 9");
+  assert(d9.risk_level === "HIGH" && d9.client_view.favorable.some((t) => /일부 줄어듭니다/.test(t)), "disclosing: loss of control, partly mitigated by Art.4");
+});
+
+await test("[15] conflicts, cumulative risks and missing clauses are separate types", () => {
+  for (const a of [recv, disc]) {
+    assert(!a.cross_clause_findings.some((f) => (f.type as string) === "MISSING_PROTECTION"), "no missing item among clause relations");
+    assert(a.cross_clause_findings.every((f) => f.clause_ids.length >= 2 && (f.category === "CONFLICT" || f.category === "CUMULATIVE_RISK")), "categories");
+    assert(a.missing_provisions.some((m) => /예외/.test(m.label)), "missing exclusions listed apart");
+  }
+  assert(recv.cross_clause_findings.some((f) => f.type === "COMPOUNDED_EXPOSURE" && f.category === "CUMULATIVE_RISK" && f.risk_level === "HIGH"), "compounded exposure for receiving");
+  const dx = disc.cross_clause_findings.find((f) => f.type === "COMPOUNDED_EXPOSURE");
+  assert(dx && dx.risk_level === "LOW" && !dx.negotiation_needed && /상대방/.test(dx.impact), "same finding is the counterparty's burden for disclosing");
+  assert(recv.missing_provisions[0]!.risk_level === "HIGH" && disc.missing_provisions[0]!.risk_level === "LOW", "missing exclusions weigh differently per party");
+});
+
+await test("[16] CONFIRMED means source evidence, legal review stays NOT_REVIEWED", () => {
+  for (const c of [...recv.clauses, ...disc.clauses]) assert(c.legal_review === "NOT_REVIEWED", "never legally reviewed by the tool");
+  assert(systemPrompt().includes("법적 결론이 확정됐다는 뜻이 아니다"), "prompt defines CONFIRMED as evidence");
+});
+
+await test("[17] clause-level and contract-level results agree", () => {
+  for (const a of [recv, disc]) {
+    const v = validateAnalysis(a);
+    assert(v.ok, v.errors.join("; "));
+    for (const c of a.clauses.filter((c) => c.negotiation_tier === "MUST_FIX")) assert(a.pre_signing_checks.includes(c.title), `${c.title} in pre-signing checks`);
+    for (const c of a.clauses) if (c.negotiation_tier === "MUST_FIX") assert(c.risk_level === "HIGH", "MUST_FIX is HIGH");
+  }
+  const broken = { ...recv, pre_signing_checks: [] };
+  assert(validateAnalysis(broken).errors.some((e) => e.includes("pre_signing_checks")), "validator catches a dropped MUST_FIX");
+});
+
+await test("[18] receiving vs disclosing are not mechanical inversions", () => {
+  // Same clause, both parties hurt (Art.9 retention: MEDIUM for receiving, HIGH for disclosing): not a flip.
+  assert(clause(recv, "Article 9").risk_level !== "LOW" && clause(disc, "Article 9").risk_level !== "LOW", "both see risk in retention");
+  assert(clause(recv, "Article 5").risk_level !== "LOW" && clause(disc, "Article 5").risk_level !== "LOW", "both see risk in residuals");
+});
+
+await test("[19] AI trace: validation report records accepted and rejected items", () => {
+  const chunks = toxicChunks;
+  const map = new Map(chunks.map((c) => [c.id, { text: c.text, restore: same }]));
+  const report = { rejected: [] as { clause_id: number | null; reason: string }[], quotes: [] as { clause_id: number; quote: string; found: boolean }[], references: [] as { clause_id: number; given: number; found: number }[], related: [] as { clause_id: number; given: number; kept: number }[], held: [] as { clause_id: number; reason: string }[] };
+  const ok = { clause_id: nonSolicit.id, issue_type: "non_solicit", issue: "x", colors: { disclosing: "green", receiving: "red", mutual: "yellow" }, reason: "채용 제한에 관한 조항입니다.", suggestion: "", checks: [], quote: nonSolicit.text.slice(20, 50), detail: modelDetail({ related_clauses: [{ clause_id: 9999, effect: "없는 조항" }, { clause_id: toxicChunks[7]!.id, effect: "배상과 겹칩니다." }] }) };
+  const bad = { clause_id: 4242, colors: {} };
+  const out = validateAiFindings({ findings: [ok, bad] }, chunks, map, "receiving", { doc: { text: toxic, ids: new Set(chunks.map((c) => c.id)) }, report });
+  assert(out.findings.length === 1 && report.rejected.some((r) => r.clause_id === 4242), "rejected with reason");
+  assert(report.related[0]!.given === 2 && report.related[0]!.kept === 1, "unknown related clause dropped");
+  assert(out.findings[0]!.detail!.related_clauses.length === 1, "related kept");
 });
 
 console.log(failed === 0 ? "\nanalysis tests passed" : `\nanalysis tests failed ${failed}`);

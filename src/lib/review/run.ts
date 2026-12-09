@@ -3,17 +3,21 @@ import { maskText } from "../privacy/mask";
 import { chunkDocument, type Chunk } from "./chunk";
 import { docHash, reviewKey } from "./fingerprint";
 import { normalizeText } from "./normalize";
-import { generateReview } from "./llm";
+import { generateReview, type LlmFailure, type LlmText } from "./llm";
+import { systemPrompt, userPrompt as userPromptFor, type PromptContext } from "./prompt";
+import { levelFields } from "./level";
+import { applyInteractions, relevel } from "./interactions";
 import { REVIEW_DEADLINE_MS, groupCountFor, splitGroups } from "./budget";
 import { findingsFromRules, summarize } from "./rules-lite";
 import { confidentialityChunks } from "../screen";
-import { parseModelJson, validateAiFindings } from "./validate";
+import { emptyReport, parseModelJson, validateAiFindings, type ValidationReport } from "./validate";
 import {
   AI_NOTICE,
   DISCLAIMER,
   MAX_CHUNKS,
   PROMPT_VERSION,
   RULES_VERSION,
+  type Color,
   type Finding,
   type Purpose,
   type ReviewBody,
@@ -21,6 +25,201 @@ import {
 } from "../types";
 
 const inflight = new Map<string, Promise<ReviewBody>>();
+
+/**
+ * gaps: rules decide; the model only sees clauses no rule matched (public default).
+ * enrich: rules detect first; the model reads the whole contract and analyzes every clause in context.
+ */
+export type AiMode = "gaps" | "enrich";
+
+/** Everything an admin needs to audit one AI review: exact input, raw output, validation and merge decisions. */
+export type ReviewTrace = {
+  mode: AiMode;
+  model: string;
+  prompt_version: string;
+  system_prompt: string;
+  calls: {
+    clause_ids: number[];
+    user_prompt: string;
+    ok: boolean;
+    status: number;
+    kind: string | null;
+    ms: number;
+    finish_reason: string | null;
+    usage: Record<string, number> | null;
+    api_error: string | null;
+    raw_text: string | null;
+    parsed: boolean;
+    parse_error: string | null;
+    retried: boolean;
+  }[];
+  validation: ValidationReport;
+  merge: { clause_id: number; rule: Record<Role, Color> | null; ai: Record<Role, Color> | null; final: Record<Role, Color> | null; decision: string }[];
+};
+
+export function newTrace(mode: AiMode, model: string): ReviewTrace {
+  return { mode, model, prompt_version: PROMPT_VERSION, system_prompt: systemPrompt(), calls: [], validation: emptyReport(), merge: [] };
+}
+
+const SEVERITY: Record<Color, number> = { red: 3, yellow: 2, green: 1, review: 0 };
+const ROLES: Role[] = ["disclosing", "receiving", "mutual"];
+
+/**
+ * Rule + model merge for one clause. The model may raise a risk colour with verified evidence;
+ * it may not lower one (a person decides that), and it may not decide a clause carrying an injected instruction.
+ */
+function mergeClause(rule: Finding | undefined, ai: Finding | undefined, role: Role): { finding: Finding | undefined; decision: string } {
+  if (!ai) return { finding: rule, decision: "AI 결과 없음: 규칙 결과 사용" };
+  if (!rule) return { finding: ai, decision: "규칙 결과 없음: AI 결과 사용" };
+  const held = ai.detail?.judgment_status === "HOLD";
+  const injected = held && /지시문/.test(ai.detail?.status_reason ?? "");
+  if (injected) {
+    const review: Record<Role, Color> = { disclosing: "review", receiving: "review", mutual: "review" };
+    return {
+      finding: { ...ai, issue_type: "unusual_obligation", colors: review, color: "review", suggestion: "", checks: [], source: "rules+ai", signals: { rule: rule.colors, ai: ai.colors } },
+      decision: "조항 안에 검토 지시문이 있어 판단 보류",
+    };
+  }
+  if (held || !ai.detail || !ai.quote_span) return { finding: rule, decision: "AI 근거가 원문에서 확인되지 않아 규칙 결과 유지" };
+  const colors = { ...rule.colors };
+  const notes: string[] = [];
+  for (const key of ROLES) {
+    const r = rule.colors[key];
+    const a = ai.colors[key];
+    if (a === "review") continue;
+    if (SEVERITY[a] > SEVERITY[r]) {
+      colors[key] = a;
+      notes.push(`${key}: AI가 ${r}→${a}로 높임`);
+    } else if (SEVERITY[a] < SEVERITY[r]) notes.push(`${key}: AI는 ${a}, 규칙 ${r} 유지`);
+  }
+  const color = colors[role];
+  const detail = { ...ai.detail };
+  // The model's priority was written for its own colour. If the final colour is more severe, recompute from the merged risk.
+  if (SEVERITY[color] > SEVERITY[ai.colors[role]]) {
+    detail.negotiation_priority = null;
+    detail.priority_reason = "";
+    detail.revision_options = null;
+  }
+  const fields = levelFields(color, ai.suggestion || rule.suggestion, [...new Set([...ai.checks, ...rule.checks])]);
+  return {
+    finding: {
+      ...ai,
+      issue_type: rule.issue_type !== "other" ? rule.issue_type : ai.issue_type,
+      issue: rule.issue_type !== "other" ? rule.issue : ai.issue,
+      colors,
+      color,
+      suggestion: fields.suggestion,
+      checks: fields.checks,
+      detail,
+      source: "rules+ai",
+      signals: { rule: rule.colors, ai: ai.colors },
+    },
+    decision: notes.length ? notes.join("; ") : "규칙과 AI 판단 일치",
+  };
+}
+
+async function enrichReview(
+  text: string,
+  role: Role,
+  purpose: Purpose,
+  confidentialityOnly: boolean,
+  signal: AbortSignal,
+  deadlineMs: number,
+  trace?: ReviewTrace,
+): Promise<ReviewBody> {
+  const started = Date.now();
+  const remaining = () => deadlineMs - (Date.now() - started);
+  const chunks = selectChunks(text, confidentialityOnly);
+  const ruled = findingsFromRules(text, role, "rules", confidentialityOnly);
+  const ruledById = new Map(ruled.findings.map((finding) => [finding.clause_id, finding]));
+  const { map, sent } = maskedChunks(chunks);
+  const context: PromptContext = {
+    document: sent,
+    signals: ruled.findings.map((finding) => ({ clause_id: finding.clause_id, issue_type: finding.issue_type, colors: finding.colors })),
+  };
+  const doc = { text, ids: new Set(chunks.map((chunk) => chunk.id)) };
+  const report = trace?.validation ?? emptyReport();
+  const groups = splitGroups(sent, Math.max(1, Math.ceil(sent.length / 4)));
+  const callGroup = async (group: Chunk[], retried: boolean): Promise<LlmText | LlmFailure> => {
+    const budget = Math.min(45_000, remaining() - 2500);
+    const at = Date.now();
+    const result: LlmText | LlmFailure = signal.aborted || budget < 5000
+      ? { ok: false, status: 504, kind: "timeout" }
+      : await generateReview(role, group, budget, signal, context);
+    if (trace) {
+      let parsed = false;
+      let parseError: string | null = null;
+      if (result.ok) {
+        try {
+          parseModelJson(result.text);
+          parsed = true;
+        } catch (error) {
+          parseError = (error as Error).message.slice(0, 200);
+        }
+      }
+      trace.calls.push({
+        clause_ids: group.map((chunk) => chunk.id),
+        user_prompt: userPromptFor(role, group, context),
+        ok: result.ok,
+        status: result.status,
+        kind: result.ok ? null : result.kind,
+        ms: Date.now() - at,
+        finish_reason: result.meta?.finishReason ?? null,
+        usage: result.meta?.usage ?? null,
+        api_error: result.meta?.error ?? null,
+        raw_text: result.ok ? result.text : null,
+        parsed,
+        parse_error: parseError,
+        retried,
+      });
+    }
+    return result;
+  };
+  let results = await Promise.all(groups.map((group) => callGroup(group, false)));
+  const retryAt = results.flatMap((result, index) => (!result.ok && result.kind === "http" && result.status >= 500 ? [index] : []));
+  if (retryAt.length > 0 && remaining() > 15_000 && !signal.aborted) {
+    const retried = await Promise.all(retryAt.map((index) => callGroup(groups[index] ?? [], true)));
+    results = results.slice();
+    retryAt.forEach((index, offset) => {
+      const next = retried[offset];
+      if (next) results[index] = next;
+    });
+  }
+  const modelById = new Map<number, Finding>();
+  for (const result of results) {
+    if (!result.ok) continue;
+    let raw: unknown;
+    try {
+      raw = parseModelJson(result.text);
+    } catch {
+      report.rejected.push({ clause_id: null, reason: "응답을 JSON으로 읽지 못했습니다." });
+      continue;
+    }
+    const validated = validateAiFindings(raw, chunks, map, role, { doc, report });
+    for (const finding of validated.findings) modelById.set(finding.clause_id, finding);
+  }
+  if (modelById.size === 0) {
+    const failed = results.find((result) => !result.ok) as LlmFailure | undefined;
+    return fallbackBody(text, role, purpose, confidentialityOnly, failed ? errorCodeOf(failed) : "parse");
+  }
+  const findings: Finding[] = [];
+  let lowered = 0;
+  for (const chunk of chunks) {
+    const rule = ruledById.get(chunk.id);
+    const ai = modelById.get(chunk.id);
+    const merged = mergeClause(rule, ai, role);
+    if (merged.decision.includes("AI는")) lowered += 1;
+    trace?.merge.push({ clause_id: chunk.id, rule: rule?.colors ?? null, ai: ai?.colors ?? null, final: merged.finding?.colors ?? null, decision: merged.decision });
+    if (merged.finding) findings.push(merged.finding);
+  }
+  const notices = [...ruled.notices, "규칙 탐지 후 AI가 계약 전체 문맥으로 조항을 분석했습니다."];
+  if (lowered) notices.push("AI가 위험을 더 낮게 본 조항은 규칙 판정을 유지했습니다. 사람 확인이 필요합니다.");
+  return pack(text, role, purpose, chunks, findings, "live", "규칙 탐지 + AI 문맥 분석", llmConfig().model, notices, confidentialityOnly, null);
+}
+
+function errorCodeOf(failure: LlmFailure) {
+  return failure.kind === "rate" ? "rate_limited" : failure.kind === "timeout" ? "timeout" : failure.kind === "auth" ? "auth" : failure.kind === "model_not_found" ? "model_not_found" : "http";
+}
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -56,7 +255,8 @@ function pack(
   confidentialityOnly: boolean,
   errorCode: string | null = null,
 ): ReviewBody {
-  const sorted = [...findings].sort((a, b) => a.clause_id - b.clause_id || a.issue_type.localeCompare(b.issue_type));
+  const linked = applyInteractions(findings, chunks.map((chunk) => ({ id: chunk.id, number: chunk.number, text: chunk.text }))).map((finding) => relevel(finding, role));
+  const sorted = [...linked].sort((a, b) => a.clause_id - b.clause_id || a.issue_type.localeCompare(b.issue_type));
   const hash = docHash(text);
   return {
     mode,
@@ -211,11 +411,17 @@ export async function reviewDocument(input: {
   purpose: Purpose;
   prepared: boolean;
   confidentialityOnly: boolean;
+  aiMode?: AiMode;
+  /** Admin tests only: collects the exact model input and output. */
+  trace?: ReviewTrace;
+  deadlineMs?: number;
 }): Promise<ReviewBody> {
   const text = normalizeText(input.text);
   const config = llmConfig();
   const model = input.prepared || !config.live ? "mock" : config.model;
-  const key = `${reviewKey(docHash(text), input.role, PROMPT_VERSION, model)}${input.confidentialityOnly ? ":clause" : ""}`;
+  const aiMode = input.aiMode ?? "gaps";
+  const deadline = input.deadlineMs ?? REVIEW_DEADLINE_MS;
+  const key = `${reviewKey(docHash(text), input.role, PROMPT_VERSION, model)}${input.confidentialityOnly ? ":clause" : ""}:${aiMode}${input.trace ? `:trace${Date.now()}` : ""}`;
   const existing = inflight.get(key);
   if (existing) {
     const winner = await Promise.race([
@@ -226,7 +432,7 @@ export async function reviewDocument(input: {
     return fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout");
   }
   const controller = new AbortController();
-  const killer = setTimeout(() => controller.abort(), REVIEW_DEADLINE_MS);
+  const killer = setTimeout(() => controller.abort(), deadline);
   const job = (async () => {
     try {
       if (input.prepared) {
@@ -235,9 +441,12 @@ export async function reviewDocument(input: {
       if (!config.live) {
         return rulesBody(text, input.role, input.purpose, "rules", "mock", "규칙 판정", "mock", input.confidentialityOnly);
       }
+      const work = aiMode === "enrich"
+        ? enrichReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal, deadline, input.trace)
+        : liveReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal);
       return await Promise.race([
-        liveReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal),
-        sleep(REVIEW_DEADLINE_MS).then(() => fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout")),
+        work,
+        sleep(deadline).then(() => fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout")),
       ]);
     } catch {
       return fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "http");

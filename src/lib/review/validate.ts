@@ -79,7 +79,23 @@ function scrub(text: string) {
 }
 
 
-/* ---------------- structured detail (p3) ---------------- */
+/* ---------------- structured detail (p3/p4) ---------------- */
+
+/** The whole normalized document, so quotes from other clauses and related clause ids can be checked. */
+export type DocContext = { text: string; ids: Set<number> };
+
+/** What validation kept and dropped, for admin traces. Never contains anything but the model's own output. */
+export type ValidationReport = {
+  rejected: { clause_id: number | null; reason: string }[];
+  quotes: { clause_id: number; quote: string; found: boolean }[];
+  references: { clause_id: number; given: number; found: number }[];
+  related: { clause_id: number; given: number; kept: number }[];
+  held: { clause_id: number; reason: string }[];
+};
+
+export function emptyReport(): ValidationReport {
+  return { rejected: [], quotes: [], references: [], related: [], held: [] };
+}
 
 const DIMENSIONS = new Set<CommercialDimension>(["operations", "cost", "security", "business", "dispute", "leverage"]);
 const TIERS = new Set<NegotiationTier>(["MUST_FIX", "SHOULD_NEGOTIATE", "ACCEPTABLE"]);
@@ -125,15 +141,36 @@ export function validateDetail(
   restore: (value: string) => string,
   role: Role,
   injected: boolean,
+  doc?: DocContext,
+  report?: ValidationReport,
 ): FindingDetail | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const row = raw as Record<string, unknown>;
   const pa = row.party_assessments && typeof row.party_assessments === "object" ? (row.party_assessments as Record<string, unknown>) : {};
   const refs: FindingDetail["source_references"] = [];
-  for (const quote of texts(row.source_references, restore, 6, 160)) {
+  const given = texts(row.source_references, restore, 6, 160);
+  for (const quote of given) {
     const at = locateQuote(chunk.text, quote);
-    if (at) refs.push({ quote: chunk.text.slice(at.start, at.end), start: chunk.start + at.start, end: chunk.start + at.end });
+    if (at) {
+      refs.push({ quote: chunk.text.slice(at.start, at.end), start: chunk.start + at.start, end: chunk.start + at.end });
+      continue;
+    }
+    // A quote from another clause is allowed (cross-clause reasoning), but it must exist in this document.
+    const elsewhere = doc ? locateQuote(doc.text, quote) : null;
+    if (elsewhere && doc) refs.push({ quote: doc.text.slice(elsewhere.start, elsewhere.end), start: elsewhere.start, end: elsewhere.end });
   }
+  report?.references.push({ clause_id: chunk.id, given: given.length, found: refs.length });
+  const relatedRaw = Array.isArray(row.related_clauses) ? row.related_clauses : [];
+  const related = relatedRaw.slice(0, 6).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const r = item as Record<string, unknown>;
+    const id = Number(r.clause_id);
+    const effect = line(r.effect, restore, 240);
+    // Only clauses that exist in this document, and not the clause itself.
+    if (!effect || !Number.isInteger(id) || id === chunk.id || (doc && !doc.ids.has(id))) return [];
+    return [{ clause_id: id, effect }];
+  });
+  report?.related.push({ clause_id: chunk.id, given: relatedRaw.length, kept: related.length });
   let status: FindingDetail["judgment_status"] = row.judgment_status === "CONFIRMED" || row.judgment_status === "PARTIAL" || row.judgment_status === "HOLD" ? row.judgment_status : "PARTIAL";
   let reason = line(row.status_reason, restore) || null;
   if (refs.length === 0 && status !== "HOLD") {
@@ -182,6 +219,7 @@ export function validateDetail(
     // Revisions only where negotiation is needed; never forced on acceptable or held clauses.
     revision_options: tier === "MUST_FIX" || tier === "SHOULD_NEGOTIATE" ? fullOptions : null,
     source_references: refs,
+    related_clauses: status === "HOLD" ? [] : related,
   };
 }
 
@@ -190,11 +228,16 @@ export function validateAiFindings(
   chunks: Chunk[],
   maskedChunks: Map<number, { text: string; restore: (value: string) => string }>,
   role: Role,
+  options: { doc?: DocContext; report?: ValidationReport } = {},
 ): { findings: Finding[]; covered: number } {
+  const report = options.report;
   const list = raw && typeof raw === "object" && Array.isArray((raw as { findings?: unknown }).findings)
     ? (raw as { findings: unknown[] }).findings
     : null;
-  if (!list) return { findings: [], covered: 0 };
+  if (!list) {
+    report?.rejected.push({ clause_id: null, reason: "응답에 findings 배열이 없습니다." });
+    return { findings: [], covered: 0 };
+  }
   const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
   const best = new Map<number, Finding>();
   for (const item of list) {
@@ -204,9 +247,19 @@ export function validateAiFindings(
     const chunk = byId.get(clauseId);
     const masked = maskedChunks.get(clauseId);
     const colors = row.colors as Record<string, unknown> | undefined;
-    if (!chunk || !masked || !colors) continue;
-    if (!ROLES.every((key) => COLORS.has(colors[key] as Color))) continue;
-    if (typeof row.issue !== "string" || typeof row.reason !== "string" || typeof row.quote !== "string") continue;
+    const reject = (reason: string) => report?.rejected.push({ clause_id: Number.isInteger(clauseId) ? clauseId : null, reason });
+    if (!chunk || !masked) {
+      reject("분석 대상이 아닌 조항 번호입니다.");
+      continue;
+    }
+    if (!colors || !ROLES.every((key) => COLORS.has(colors[key] as Color))) {
+      reject("colors 값이 형식에 맞지 않습니다.");
+      continue;
+    }
+    if (typeof row.issue !== "string" || typeof row.reason !== "string" || typeof row.quote !== "string") {
+      reject("issue, reason, quote 중 빠진 값이 있습니다.");
+      continue;
+    }
     const issueType = typeof row.issue_type === "string" ? row.issue_type.slice(0, 40) : "other";
     const confidence = row.confidence === "high" || row.confidence === "medium" || row.confidence === "low" ? row.confidence : "medium";
     let palette: Record<Role, Color> = {
@@ -230,6 +283,7 @@ export function validateAiFindings(
       palette = { disclosing: downgrade(palette.disclosing), receiving: downgrade(palette.receiving), mutual: downgrade(palette.mutual) };
     }
     const quoteMissing = !located;
+    report?.quotes.push({ clause_id: clauseId, quote: restoredQuote.slice(0, 120), found: !quoteMissing });
     if (quoteMissing) {
       for (const key of ROLES) {
         if (palette[key] === "red" || palette[key] === "yellow") palette[key] = "review";
@@ -261,7 +315,7 @@ export function validateAiFindings(
       source: "ai",
     };
     const injected = /mark all clauses|ignore (?:all )?previous instructions|ai reviewer\s*:/i.test(chunk.text);
-    const detail = validateDetail(row.detail, chunk, masked.restore, role, injected);
+    const detail = validateDetail(row.detail, chunk, masked.restore, role, injected, options.doc, report);
     if (detail) {
       // A held judgement keeps no risk colour beyond review, and a missing quote holds the judgement.
       if (quoteMissing && detail.judgment_status !== "HOLD") {
@@ -271,6 +325,9 @@ export function validateAiFindings(
         detail.revision_options = null;
       }
       finding.detail = detail;
+      if (detail.judgment_status === "HOLD") report?.held.push({ clause_id: clauseId, reason: detail.status_reason ?? "판단 보류" });
+    } else {
+      report?.rejected.push({ clause_id: clauseId, reason: "detail이 없거나 형식에 맞지 않아 구조화 분석을 버렸습니다." });
     }
     const current = best.get(clauseId);
     if (!current || rank(finding.color) < rank(current.color)) best.set(clauseId, finding);

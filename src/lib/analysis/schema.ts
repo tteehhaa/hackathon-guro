@@ -33,10 +33,25 @@ export const CROSS_TYPES = [
   "LIABILITY_IMBALANCE",
   "TERM_INCONSISTENCY",
   "EXCEPTION_OVERRIDES",
-  "MISSING_PROTECTION",
   "CUMULATIVE_REMEDIES",
   "TERMINATION_RETURN_MISMATCH",
+  "COMPOUNDED_EXPOSURE",
 ] as const;
+/** Clause relations are either conflicts (two clauses pull against each other) or cumulative risk (burdens stack up). Missing clauses are kept apart in missing_provisions. */
+export const CROSS_CATEGORIES = ["CONFLICT", "CUMULATIVE_RISK"] as const;
+export const CATEGORY_OF: Record<(typeof CROSS_TYPES)[number], (typeof CROSS_CATEGORIES)[number]> = {
+  CONFLICT: "CONFLICT",
+  DUPLICATE_DIFFERENT_TERMS: "CONFLICT",
+  LIMITS_OTHER_CLAUSE: "CONFLICT",
+  DEFINITION_MISMATCH: "CONFLICT",
+  TERM_INCONSISTENCY: "CONFLICT",
+  EXCEPTION_OVERRIDES: "CONFLICT",
+  TERMINATION_RETURN_MISMATCH: "CONFLICT",
+  RIGHTS_OBLIGATIONS_ASYMMETRY: "CUMULATIVE_RISK",
+  LIABILITY_IMBALANCE: "CUMULATIVE_RISK",
+  CUMULATIVE_REMEDIES: "CUMULATIVE_RISK",
+  COMPOUNDED_EXPOSURE: "CUMULATIVE_RISK",
+};
 export const JUDGMENT_STATUSES = ["CONFIRMED", "PARTIAL", "HOLD"] as const;
 export const NEGOTIATION_TIERS = ["MUST_FIX", "SHOULD_NEGOTIATE", "ACCEPTABLE"] as const;
 export const JOB_STATUSES = ["QUEUED", "RUNNING", "COMPLETED", "FAILED", "RETRY_PENDING"] as const;
@@ -50,6 +65,7 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 export type DeferralReason = (typeof DEFERRAL_REASONS)[number];
 export type Confidence = (typeof CONFIDENCE)[number];
 export type CrossType = (typeof CROSS_TYPES)[number];
+export type CrossCategory = (typeof CROSS_CATEGORIES)[number];
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type JudgmentStatus = (typeof JUDGMENT_STATUSES)[number];
 export type NegotiationTier = (typeof NEGOTIATION_TIERS)[number];
@@ -102,16 +118,25 @@ export type ClauseAnalysis = {
   risk_level: RiskLevel | null;
   negotiation_priority: Priority | null;
   review_status: ReviewStatus;
-  /** Three-state view of review_status: CONFIRMED, PARTIAL (limited), HOLD (judgement withheld). */
+  /**
+   * How far the source evidence for this judgement was confirmed in the document.
+   * CONFIRMED = the quoted evidence exists and supports the reading; PARTIAL = only partly; HOLD = withheld.
+   * It is never a legal conclusion: see legal_review.
+   */
   judgment_status: JudgmentStatus;
+  /** Always NOT_REVIEWED until a person (lawyer / in-house counsel) reviews it. A confirmed judgement is not a legal opinion. */
+  legal_review: "NOT_REVIEWED" | "REVIEWED";
   status_reason: string | null;
   /** Negotiation need, separate from risk level and from legality. */
   negotiation_tier: NegotiationTier | null;
   priority_reason: string;
   /** Favorable / unfavorable points per party, each with its reason. */
   party_views: { receiving: { favorable: string[]; unfavorable: string[] }; disclosing: { favorable: string[]; unfavorable: string[] } };
+  /** How clearly the text supports this reading (wording match). Not a measure of legal validity. */
   confidence: Confidence;
   source_references: { quote: string; start: number | null; end: number | null }[];
+  /** Effects other clauses have on this one, per party. changes_risk marks interactions that changed the risk level. */
+  interactions: { with_clause_ids: string[]; effect: string; for_party: ReviewingParty | "BOTH"; changes_risk: boolean; source: "rules" | "ai" }[];
   deferral_reasons: DeferralReason[];
   legal_basis: Basis[];
   commercial_basis: Basis[];
@@ -120,13 +145,16 @@ export type ClauseAnalysis = {
   recommendations: { minimum: Revision | null; recommended: Revision | null; strong_protection: Revision | null };
   missing_information: string[];
   /** Who produced the clause judgement: rules engine, model, or prepared sample. */
-  generated_by: "rules" | "ai" | "prepared";
+  generated_by: "rules" | "ai" | "prepared" | "rules+ai";
 };
 
 export type CrossClauseFinding = {
   finding_id: string;
   clause_ids: string[];
   type: CrossType;
+  category: CrossCategory;
+  /** Whose burden this is. risk_level and negotiation_needed are relative to the reviewing party. */
+  burdened_party: ReviewingParty | "BOTH";
   risk_level: RiskLevel;
   /** Clause text excerpts the finding rests on (null in persisted copies). */
   evidence: { clause_id: string; quote: string | null }[];
@@ -135,6 +163,17 @@ export type CrossClauseFinding = {
   impact: string;
   recommended_action: string;
   basis: string;
+  confidence: Confidence;
+};
+
+/** A protection the contract does not contain. Not a clause relation, so it is kept apart from cross_clause_findings. */
+export type MissingProvision = {
+  finding_id: string;
+  label: string;
+  impact: string;
+  recommended_action: string;
+  basis: string;
+  risk_level: RiskLevel;
   confidence: Confidence;
 };
 
@@ -172,6 +211,7 @@ export type AnalysisV2 = {
   };
   clauses: ClauseAnalysis[];
   cross_clause_findings: CrossClauseFinding[];
+  missing_provisions: MissingProvision[];
   negotiation_plan: NegotiationItem[];
   pre_signing_checks: string[];
   limitations: string[];
@@ -292,6 +332,13 @@ export function validateClause(c: unknown, path: string, errors: Errors) {
   if (c.negotiation_tier !== null && !oneOf(NEGOTIATION_TIERS, c.negotiation_tier)) errors.push(`${path}.negotiation_tier invalid`);
   if (c.judgment_status === "HOLD" && (c.negotiation_tier !== null || c.risk_level !== null)) errors.push(`${path}: HOLD carries no risk level or negotiation tier`);
   if (c.judgment_status === "HOLD" && !c.status_reason) errors.push(`${path}: HOLD needs a reason`);
+  if (c.legal_review !== "NOT_REVIEWED" && c.legal_review !== "REVIEWED") errors.push(`${path}.legal_review invalid`);
+  // Negotiation need must agree with the risk level of the same clause.
+  if (c.negotiation_tier === "MUST_FIX" && c.risk_level !== "HIGH") errors.push(`${path}: MUST_FIX requires HIGH risk`);
+  if (c.negotiation_tier === "ACCEPTABLE" && c.risk_level === "HIGH") errors.push(`${path}: HIGH risk cannot be ACCEPTABLE`);
+  const cv = c.client_view;
+  if (c.risk_level === "HIGH" && (!isObj(cv) || !Array.isArray(cv.unfavorable) || cv.unfavorable.length === 0)) errors.push(`${path}: HIGH risk needs at least one unfavorable point`);
+  if (!Array.isArray(c.interactions)) errors.push(`${path}.interactions not an array`);
   const pv = c.party_views;
   if (!isObj(pv) || !isObj(pv.receiving) || !isObj(pv.disclosing)) errors.push(`${path}.party_views invalid`);
   const reasons = Array.isArray(c.deferral_reasons) ? c.deferral_reasons : [];
@@ -316,10 +363,27 @@ export function validateAnalysis(value: unknown): { ok: boolean; errors: string[
   if (!isObj(engine) || ["model_version", "prompt_version", "ruleset_version", "schema_version"].some((k) => typeof engine[k] !== "string")) errors.push("engine invalid");
   if (!Array.isArray(value.clauses)) errors.push("clauses not an array");
   else value.clauses.forEach((c, i) => validateClause(c, `clauses[${i}]`, errors));
+  const clauseIds = new Set(Array.isArray(value.clauses) ? (value.clauses as ClauseAnalysis[]).map((c) => c.clause_id) : []);
   if (!Array.isArray(value.cross_clause_findings)) errors.push("cross_clause_findings not an array");
   else value.cross_clause_findings.forEach((f, i) => {
-    if (!isObj(f) || !oneOf(CROSS_TYPES, f.type) || !Array.isArray(f.clause_ids) || typeof f.basis !== "string" || !f.basis || !oneOf(RISK_LEVELS, f.risk_level) || !Array.isArray(f.evidence)) errors.push(`cross_clause_findings[${i}] invalid`);
+    if (!isObj(f) || !oneOf(CROSS_TYPES, f.type) || !Array.isArray(f.clause_ids) || typeof f.basis !== "string" || !f.basis || !oneOf(RISK_LEVELS, f.risk_level) || !Array.isArray(f.evidence)) return void errors.push(`cross_clause_findings[${i}] invalid`);
+    if (f.category !== CATEGORY_OF[f.type as CrossType]) errors.push(`cross_clause_findings[${i}]: category does not match type`);
+    if ((f.clause_ids as string[]).length < 2) errors.push(`cross_clause_findings[${i}]: a clause relation needs two or more clauses`);
+    if ((f.clause_ids as string[]).some((id) => !clauseIds.has(id))) errors.push(`cross_clause_findings[${i}]: unknown clause id`);
   });
+  if (!Array.isArray(value.missing_provisions)) errors.push("missing_provisions not an array");
+  if (Array.isArray(value.clauses)) {
+    (value.clauses as ClauseAnalysis[]).forEach((c, i) => {
+      for (const x of c.interactions ?? []) if (x.with_clause_ids.some((id) => !clauseIds.has(id))) errors.push(`clauses[${i}].interactions: unknown clause id`);
+    });
+    // Every MUST_FIX clause must reach the pre-signing list, so the contract-level view cannot drop a clause-level must-fix.
+    const checks = Array.isArray(value.pre_signing_checks) ? (value.pre_signing_checks as string[]) : [];
+    for (const c of value.clauses as ClauseAnalysis[]) if (c.negotiation_tier === "MUST_FIX" && !checks.includes(c.title)) errors.push(`pre_signing_checks misses MUST_FIX clause ${c.title}`);
+    if (isObj(value.summary) && Array.isArray(value.summary.critical_findings)) {
+      const high = (value.clauses as ClauseAnalysis[]).filter((c) => c.risk_level === "HIGH").map((c) => c.title);
+      for (const line of value.summary.critical_findings as string[]) if (!high.some((t) => line.startsWith(`${t}:`))) errors.push(`summary.critical_findings lists a clause that is not HIGH: ${line.slice(0, 40)}`);
+    }
+  }
   if (!Array.isArray(value.negotiation_plan)) errors.push("negotiation_plan not an array");
   else value.negotiation_plan.forEach((n, i) => {
     if (!isObj(n) || !oneOf(PRIORITIES, n.priority) || !oneOf(NEGOTIATION_TIERS, n.tier) || !isObj(n.acceptance_note) || n.acceptance_note.is_estimate !== true) errors.push(`negotiation_plan[${i}] invalid`);

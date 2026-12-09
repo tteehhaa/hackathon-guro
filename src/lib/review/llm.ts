@@ -1,5 +1,5 @@
 import { llmConfig } from "../config";
-import { FINDING_SCHEMA, systemPrompt, userPrompt } from "./prompt";
+import { FINDING_SCHEMA, systemPrompt, userPrompt, type PromptContext } from "./prompt";
 import type { Chunk } from "./chunk";
 import type { Role } from "../types";
 
@@ -7,8 +7,11 @@ export type LlmFailure = {
   ok: false;
   status: number;
   kind: "rate" | "timeout" | "http" | "parse" | "empty" | "safety" | "model_not_found" | "auth";
+  meta?: LlmMeta;
 };
-export type LlmText = { ok: true; text: string; status: number };
+/** Response facts for traces: why generation stopped, token counts, and the API error message if any. */
+export type LlmMeta = { finishReason: string | null; usage: Record<string, number> | null; error: string | null };
+export type LlmText = { ok: true; text: string; status: number; meta?: LlmMeta };
 
 export function errorCodeFor(failure: LlmFailure): string {
   if (failure.kind === "rate") return "rate_limited";
@@ -33,7 +36,16 @@ type GeminiPart = { text?: string; thought?: boolean };
 type GeminiResponse = {
   candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[];
   error?: { status?: string; message?: string };
+  usageMetadata?: Record<string, number>;
 };
+
+function metaOf(json: GeminiResponse): LlmMeta {
+  return {
+    finishReason: json.candidates?.[0]?.finishReason ?? null,
+    usage: json.usageMetadata ?? null,
+    error: json.error?.message ? json.error.message.slice(0, 300) : null,
+  };
+}
 
 function candidateText(payload: GeminiResponse): { text: string; blocked: boolean } {
   const candidate = payload.candidates?.[0];
@@ -73,10 +85,11 @@ async function postJson(model: string, body: unknown, timeoutMs: number, key: st
   }
 }
 
-function reviewBody(role: Role, chunks: Chunk[]) {
+/** The exact request body sent to Gemini for a review call. Exported so admin traces can show the real input. */
+export function reviewRequestBody(role: Role, chunks: Chunk[], context?: PromptContext) {
   return {
     systemInstruction: { parts: [{ text: systemPrompt() }] },
-    contents: [{ role: "user", parts: [{ text: userPrompt(role, chunks) }] }],
+    contents: [{ role: "user", parts: [{ text: userPrompt(role, chunks, context) }] }],
     generationConfig: {
       temperature: 0,
       topP: 1,
@@ -96,24 +109,25 @@ export async function generateReview(
   chunks: Chunk[],
   timeoutMs: number,
   parent?: AbortSignal,
+  context?: PromptContext,
 ): Promise<LlmText | LlmFailure> {
   const config = llmConfig();
   if (!config.live) return { ok: false, status: 0, kind: "empty" };
-  const result = await postJson(config.model, reviewBody(role, chunks), timeoutMs, config.key, parent);
+  const result = await postJson(config.model, reviewRequestBody(role, chunks, context), timeoutMs, config.key, parent);
   return settle(result.status, result.json);
 }
 
 function settle(status: number, json: GeminiResponse): LlmText | LlmFailure {
-  if (status === 429) return { ok: false, status, kind: "rate" };
-  if (status === 404) return { ok: false, status, kind: "model_not_found" };
-  if (status === 401 || status === 403) return { ok: false, status, kind: "auth" };
-  if (status === 504) return { ok: false, status, kind: "timeout" };
-  if (status >= 500) return { ok: false, status, kind: "http" };
-  if (status >= 400) return { ok: false, status, kind: "http" };
+  const meta = metaOf(json);
+  if (status === 429) return { ok: false, status, kind: "rate", meta };
+  if (status === 404) return { ok: false, status, kind: "model_not_found", meta };
+  if (status === 401 || status === 403) return { ok: false, status, kind: "auth", meta };
+  if (status === 504) return { ok: false, status, kind: "timeout", meta };
+  if (status >= 400) return { ok: false, status, kind: "http", meta };
   const { text, blocked } = candidateText(json);
-  if (blocked) return { ok: false, status, kind: "safety" };
-  if (!text.trim()) return { ok: false, status, kind: "empty" };
-  return { ok: true, text, status };
+  if (blocked) return { ok: false, status, kind: "safety", meta };
+  if (!text.trim()) return { ok: false, status, kind: "empty", meta };
+  return { ok: true, text, status, meta };
 }
 
 export async function transcribePdf(base64: string, timeoutMs = 35000): Promise<LlmText | LlmFailure> {

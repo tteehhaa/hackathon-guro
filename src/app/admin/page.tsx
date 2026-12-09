@@ -173,6 +173,17 @@ async function AdminBody({ searchParams }: { searchParams: Promise<{ e?: string 
           <button type="submit" className="text-sm underline">나가기</button>
         </form>
       </div>
+      <section className="mt-6 rounded-[14px] border border-line bg-surface p-4" aria-label="AI 검증 테스트">
+        <h2 className="text-sm font-semibold">AI 검증 테스트</h2>
+        <p className="mt-1 text-xs text-muted">가상 샘플 NDA로 규칙 탐지 + AI 문맥 분석을 실제 호출합니다(받는 쪽·주는 쪽 각각). Gemini 입력, 원본 응답, 검증 결과, 최종 결과, 규칙 전용 결과를 JSON 파일로 내려받습니다. 저장하지 않습니다. 1~2분 걸릴 수 있습니다.</p>
+        <form method="post" action="/api/admin/ai-test" className="mt-3 flex flex-wrap items-center gap-2">
+          <select name="sample" defaultValue="toxic" className="rounded-[8px] border border-line px-2 py-1 text-sm" aria-label="샘플">
+            <option value="toxic">불리한 조항이 많은 NDA (가상)</option>
+            <option value="fair">균형 잡힌 NDA (가상)</option>
+          </select>
+          <button type="submit" className="rounded-[8px] bg-accent px-3 py-1.5 text-sm font-semibold text-white">AI 테스트 실행 · JSON 받기</button>
+        </form>
+      </section>
       <div className="mt-6">
         {isDbConfigured() ? <Dashboard /> : <p className="text-sm">데이터베이스가 연결되지 않았습니다.</p>}
       </div>

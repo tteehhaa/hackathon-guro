@@ -13,7 +13,9 @@ import {
   type AnalysisV2,
   type Basis,
   type ClauseAnalysis,
+  CATEGORY_OF,
   type CrossClauseFinding,
+  type MissingProvision,
   type DeferralReason,
   type JudgmentStatus,
   type NegotiationTier,
@@ -141,12 +143,35 @@ function ruleViews(finding: Finding, k: ReturnType<typeof knowledgeFor>, receivi
   const views = { receiving: { favorable: [] as string[], unfavorable: [] as string[] }, disclosing: { favorable: [] as string[], unfavorable: [] as string[] } };
   const burden = k.commercial || finding.reason;
   const gain = BENEFIT[finding.issue_type] ?? "상대방이 부담을 지는 조항입니다.";
+  const raisedFor = new Set((finding.interactions ?? []).filter((x) => x.raised).map((x) => x.for_party));
   for (const [key, pos] of [["receiving", receiving], ["disclosing", disclosing]] as const) {
-    if (HURT.includes(pos)) views[key].unfavorable.push(burden);
+    // A colour raised by another clause: the clause's own benefit stays, the burden comes from the interaction.
+    if (raisedFor.has(key)) views[key].favorable.push(gain);
+    else if (HURT.includes(pos)) views[key].unfavorable.push(burden);
     if (pos === "FAVORABLE") views[key].favorable.push(gain);
     if (pos === "NEUTRAL") views[key].favorable.push("양측에 같은 기준이 적용되는 통상적인 조항입니다.");
   }
   return views;
+}
+
+/** Add interaction effects to the party views, so each clause card shows how other clauses change it. */
+function withInteractions(views: ReturnType<typeof ruleViews>, finding: Finding) {
+  const out = { receiving: { favorable: [...views.receiving.favorable], unfavorable: [...views.receiving.unfavorable] }, disclosing: { favorable: [...views.disclosing.favorable], unfavorable: [...views.disclosing.unfavorable] } };
+  for (const x of finding.interactions ?? []) {
+    const side = out[x.for_party][x.tone];
+    if (!side.includes(x.effect)) side.push(x.effect);
+  }
+  return out;
+}
+
+/** Negotiation need must agree with the clause's own risk: MUST_FIX only at HIGH, never ACCEPTABLE at HIGH, LOW is acceptable. */
+function fitTier(tier: NegotiationTier | null, risk: RiskLevel | null, fallback: NegotiationTier | null): NegotiationTier | null {
+  if (!risk) return null;
+  if (risk === "LOW") return "ACCEPTABLE";
+  if (!tier) return fallback;
+  if (tier === "MUST_FIX" && risk !== "HIGH") return "SHOULD_NEGOTIATE";
+  if (tier === "ACCEPTABLE" && risk === "HIGH") return fallback && fallback !== "ACCEPTABLE" ? fallback : "SHOULD_NEGOTIATE";
+  return tier;
 }
 
 function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw: string | null): ClauseAnalysis {
@@ -164,7 +189,19 @@ function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw
   const { status, reasons } = statusFor(finding, risk, governingLaw);
   const judgment = JUDGMENT_OF[status];
   const held = judgment === "HOLD";
-  const views = d ? d.party_assessments : ruleViews(finding, k, receiving, disclosing);
+  const views = withInteractions(d ? d.party_assessments : ruleViews(finding, k, receiving, disclosing), finding);
+  const stableOf = (id: number) => body.chunks.find((item) => item.id === id)?.stableId ?? `clause-${id}`;
+  const interactions: ClauseAnalysis["interactions"] = [
+    ...(finding.interactions ?? []).map((x) => ({
+      with_clause_ids: x.clause_ids.map(stableOf),
+      effect: x.effect,
+      for_party: x.for_party === "receiving" ? ("RECEIVING_PARTY" as const) : ("DISCLOSING_PARTY" as const),
+      changes_risk: x.raised,
+      source: x.source,
+    })),
+    ...(d?.related_clauses ?? []).map((r) => ({ with_clause_ids: [stableOf(r.clause_id)], effect: r.effect, for_party: "BOTH" as const, changes_risk: false, source: "ai" as const })),
+  ];
+  const linkTiers = (finding.interactions ?? []).find((x) => x.raised && x.tiers && (role === "mutual" || x.for_party === role))?.tiers;
 
   const favorable: string[] = [];
   const unfavorable: string[] = [];
@@ -210,11 +247,13 @@ function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw
       : [];
 
   const priority = held ? null : priorityFor(risk, Boolean(k.critical));
-  const tier: NegotiationTier | null = held ? null : ownDetail ? ownDetail.negotiation_priority : priority ? TIER_OF[priority] : null;
+  const ruleTier = priority ? TIER_OF[priority] : null;
+  const tier: NegotiationTier | null = held ? null : fitTier(ownDetail?.negotiation_priority ?? ruleTier, risk, ruleTier);
   const protects = k.protects;
   const offer = !held && tier !== "ACCEPTABLE" && (risk === "HIGH" || risk === "MEDIUM") && k.tiers && (role === "mutual" || protects === role);
-  const modelOptions = !held && ownDetail?.revision_options ? ownDetail.revision_options : null;
-  const aiDraft = !offer && !modelOptions && risk === "HIGH" && finding.suggestion
+  const modelOptions = !held && tier !== "ACCEPTABLE" && ownDetail?.revision_options ? ownDetail.revision_options : null;
+  const linked = !held && !offer && !modelOptions && tier !== "ACCEPTABLE" && (risk === "HIGH" || risk === "MEDIUM") && linkTiers ? linkTiers : null;
+  const aiDraft = !offer && !modelOptions && !linked && risk === "HIGH" && finding.suggestion
     ? { text_en: finding.suggestion, change: "검토 결과의 수정 예시입니다.", protects: finding.issue, burden: "MEDIUM" as const }
     : undefined;
 
@@ -247,12 +286,14 @@ function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw
     risk_level: held ? null : risk,
     negotiation_priority: priority,
     negotiation_tier: tier,
-    priority_reason: tier ? ownDetail?.priority_reason || TIER_REASON[tier] : "",
+    priority_reason: tier ? (ownDetail?.negotiation_priority === tier && ownDetail.priority_reason) || TIER_REASON[tier] : "",
     review_status: status,
     judgment_status: judgment,
+    legal_review: "NOT_REVIEWED",
     status_reason: d?.status_reason ?? (held ? "근거가 부족해 판단을 보류했습니다." : status === "REVIEW_REQUIRED" ? "일부 근거만 확인되어 제한적으로 판단했습니다." : null),
     confidence: finding.confidence === "high" ? "HIGH" : finding.confidence === "medium" ? "MEDIUM" : "LOW",
     source_references: refs,
+    interactions,
     deferral_reasons: reasons,
     legal_basis: legal,
     commercial_basis: commercial,
@@ -264,6 +305,12 @@ function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw
           recommended: modelRevision(modelOptions.recommended, "MEDIUM"),
           strong_protection: modelRevision(modelOptions.strong, "HIGH"),
         }
+      : linked
+        ? {
+            minimum: revision(linked.minimum, "기존 구조를 유지하며 다른 조항과 겹쳐 생기는 부담만 줄입니다."),
+            recommended: revision(linked.recommended, "조항 사이의 영향을 고려해 의뢰인의 이익을 합리적으로 보호합니다."),
+            strong_protection: revision(linked.strong, "다른 조항과 겹쳐 생기는 위험을 최대한 줄입니다."),
+          }
       : offer && k.tiers
         ? {
             minimum: revision(k.tiers.minimum, "기존 구조를 유지하며 가장 큰 불이익만 제거합니다."),
@@ -285,23 +332,34 @@ const INJUNCTIVE = /injunctive|specific performance|equitable relief|금지명�
 const CUMULATIVE = /in addition to|cumulative|without prejudice to|이에 더하여|별도로/i;
 
 /** Contract-level structure analysis. Flags effects, not shared vocabulary. */
-export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, clauseOnly: boolean): CrossClauseFinding[] {
+export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role): CrossClauseFinding[] {
   const out: CrossClauseFinding[] = [];
   const byType = (type: string) => clauses.filter((c) => c.issue_type === type);
   const text = (c: ClauseAnalysis) => c.source_text ?? "";
   const RISK_BY_TYPE: Record<CrossClauseFinding["type"], RiskLevel> = {
     CONFLICT: "HIGH", DUPLICATE_DIFFERENT_TERMS: "MEDIUM", LIMITS_OTHER_CLAUSE: "MEDIUM", DEFINITION_MISMATCH: "MEDIUM", RIGHTS_OBLIGATIONS_ASYMMETRY: "MEDIUM",
-    LIABILITY_IMBALANCE: "HIGH", TERM_INCONSISTENCY: "MEDIUM", EXCEPTION_OVERRIDES: "HIGH", MISSING_PROTECTION: "MEDIUM", CUMULATIVE_REMEDIES: "MEDIUM", TERMINATION_RETURN_MISMATCH: "MEDIUM",
+    LIABILITY_IMBALANCE: "HIGH", TERM_INCONSISTENCY: "MEDIUM", EXCEPTION_OVERRIDES: "HIGH", CUMULATIVE_REMEDIES: "MEDIUM", TERMINATION_RETURN_MISMATCH: "MEDIUM", COMPOUNDED_EXPOSURE: "HIGH",
   };
   const byId = new Map(clauses.map((c) => [c.clause_id, c]));
-  const add = (f: Omit<CrossClauseFinding, "finding_id" | "risk_level" | "evidence" | "negotiation_needed"> & { risk_level?: RiskLevel }) => {
-    const risk = f.risk_level ?? RISK_BY_TYPE[f.type];
+  const me = PARTY_OF_ROLE[role];
+  /** Who carries the burden of a one-sided clause set, from the clauses' own party positions. */
+  const burdenOf = (items: ClauseAnalysis[]): CrossClauseFinding["burdened_party"] => {
+    const r = items.some((c) => HURT.includes(c.party_assessment.receiving_party));
+    const d = items.some((c) => HURT.includes(c.party_assessment.disclosing_party));
+    return r && d ? "BOTH" : r ? "RECEIVING_PARTY" : d ? "DISCLOSING_PARTY" : "BOTH";
+  };
+  const add = (f: Omit<CrossClauseFinding, "finding_id" | "risk_level" | "evidence" | "negotiation_needed" | "category" | "burdened_party"> & { risk_level?: RiskLevel; burdened_party?: CrossClauseFinding["burdened_party"] }) => {
+    const burdened = f.burdened_party ?? "BOTH";
+    // Risk is relative to the reviewing party: a burden that falls only on the counterparty is not our risk.
+    const ours = burdened === "BOTH" || role === "mutual" || burdened === me;
+    const risk = ours ? f.risk_level ?? RISK_BY_TYPE[f.type] : "LOW";
     const evidence = f.clause_ids.map((id) => {
       const c = byId.get(id);
       const quote = c?.source_references[0]?.quote ?? c?.source_text?.slice(0, 160) ?? null;
       return { clause_id: id, quote };
     });
-    out.push({ ...f, risk_level: risk, evidence, negotiation_needed: risk !== "LOW", finding_id: `x${out.length + 1}` });
+    const impact = ours ? f.impact : `${f.impact} 이 부담은 상대방(${burdened === "RECEIVING_PARTY" ? "받는 쪽" : "주는 쪽"})에게 있습니다.`;
+    out.push({ ...f, impact, burdened_party: burdened, category: CATEGORY_OF[f.type], risk_level: risk, evidence, negotiation_needed: risk !== "LOW", finding_id: `x${out.length + 1}` });
   };
 
   // Duration clauses can sit under any heading ("Term", "Survival"): read every clause that sets how long the duty lasts.
@@ -340,9 +398,13 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     add({
       clause_ids: [...residuals, ...duties].map((c) => c.clause_id),
       type: "EXCEPTION_OVERRIDES",
-      description: "잔존 지식 예외가 비밀유지 의무 본문의 범위를 크게 줄일 수 있습니다.",
-      impact: "기억에 남은 정보라는 이유로 비밀정보 사용이 허용될 수 있습니다.",
-      recommended_action: "잔존 지식에서 영업비밀·문서를 제외하거나 조항을 삭제합니다.",
+      burdened_party: "BOTH",
+      risk_level: role === "receiving" ? "MEDIUM" : "HIGH",
+      description: "잔존 지식 예외가 비밀정보 정의·비밀유지 의무의 보호 범위를 줄입니다.",
+      impact: role === "receiving"
+        ? "받는 쪽은 기억에 남은 정보를 쓸 수 있지만, '기억'의 경계가 없어 그 사용이 의무 위반인지 다툼이 생길 수 있습니다."
+        : "기억에 남았다는 이유로 표시하지 않은 정보까지 상대방이 자유롭게 쓸 수 있습니다.",
+      recommended_action: role === "receiving" ? "'unaided memory'를 정의하고 그 사용이 책임·배상으로 이어지지 않게 정합니다." : "잔존 지식에서 영업비밀·문서를 제외하거나 조항을 삭제합니다.",
       basis: "예외 조항이 의무 조항의 적용 대상을 제외합니다.",
       confidence: "MEDIUM",
     });
@@ -354,6 +416,7 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     add({
       clause_ids: liability.map((c) => c.clause_id),
       type: "LIABILITY_IMBALANCE",
+      burdened_party: burdenOf(liability),
       description: "한쪽에만 책임·구제를 두고, 책임 상한 조항은 없습니다.",
       impact: "위반 시 책임 범위가 정해지지 않아 부담이 커질 수 있습니다.",
       recommended_action: "책임 상한 또는 직접 손해 한정 조항을 추가합니다.",
@@ -396,6 +459,7 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     add({
       clause_ids: [...injunctive, ...indemnities].map((c) => c.clause_id),
       type: "CUMULATIVE_REMEDIES",
+      burdened_party: burdenOf(indemnities),
       description: "금지명령 같은 구제와 손해배상을 함께 청구할 수 있게 되어 있습니다.",
       impact: "한 번의 위반에 여러 구제가 겹쳐 부담이 커질 수 있습니다.",
       recommended_action: "구제수단의 요건(위반 입증)과 중복 청구 제한을 정합니다.",
@@ -409,6 +473,7 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     add({
       clause_ids: returnClauses.map((c) => c.clause_id),
       type: "TERMINATION_RETURN_MISMATCH",
+      burdened_party: "DISCLOSING_PARTY",
       description: "반환·파기 의무가 상대방의 요청이 있을 때만 생기고, 계약 종료와는 연결되어 있지 않습니다.",
       impact: "계약이 끝나도 요청이 없으면 자료가 남을 수 있습니다.",
       recommended_action: "계약 종료·만료 시에도 반환·파기 의무가 생기도록 정합니다.",
@@ -425,6 +490,7 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     add({
       clause_ids: heavy.map((c) => c.clause_id),
       type: "RIGHTS_OBLIGATIONS_ASYMMETRY",
+      burdened_party: side === "받는 쪽" ? "RECEIVING_PARTY" : "DISCLOSING_PARTY",
       description: `불리한 조항이 ${side}에만 ${heavy.length}개 몰려 있습니다.`,
       impact: "계약 전체의 권리·의무가 한쪽으로 기울어 있습니다.",
       recommended_action: "의무를 쌍방화하거나 불리한 조항을 우선순위대로 조정합니다.",
@@ -433,30 +499,56 @@ export function crossClauseFindings(clauses: ClauseAnalysis[], role: Role, claus
     });
   }
 
-  if (!clauseOnly) {
-    const missing: { types: string[]; label: string; action: string }[] = [
-      { types: ["exclusions"], label: "비밀정보 예외(공지·기보유·독자 개발 정보)", action: "표준 예외 조항을 추가합니다." },
-      { types: ["term_survival"], label: "비밀유지 기간", action: "의무 기간 조항을 추가합니다." },
-      { types: ["return_destroy", "retention", "return_archive"], label: "자료 반환·파기", action: "반환·파기 조항을 추가합니다." },
-      { types: ["governing_law", "jurisdiction"], label: "준거법·관할", action: "준거법과 분쟁 해결 조항을 추가합니다." },
-    ];
-    for (const item of missing) {
-      if (clauses.some((c) => item.types.includes(c.issue_type))) continue;
-      add({
-        clause_ids: [],
-        type: "MISSING_PROTECTION",
-        description: `${item.label} 조항을 찾지 못했습니다.`,
-        impact: role === "disclosing" && item.types[0] === "exclusions" ? "예외가 없으면 받는 쪽 의무가 넓어집니다. 주는 쪽에는 큰 부담이 아닐 수 있습니다." : "해당 사항이 정해지지 않아 해석 다툼이 생길 수 있습니다.",
-        recommended_action: item.action,
-        basis: "조항 분류 결과에 해당 유형이 없습니다. 조항 제목이 다르거나 본문이 일부 누락되었을 수 있습니다.",
-        confidence: "LOW",
-      });
-    }
+  // Cumulative exposure: strict liability, a duty without end, and uncapped indemnity stack on the same party.
+  const strict = byType("strict_liability");
+  const endless = clauses.filter((c) => (c.issue_type === "term_survival" || c.issue_type === "obligations") && PERPETUAL.test(text(c)));
+  const uncapped = indemnities.filter((c) => UNLIMITED.test(text(c)));
+  if (strict.length && endless.length && uncapped.length && !capped) {
+    const widen = [...byType("retention"), ...residuals];
+    add({
+      clause_ids: [...strict, ...endless, ...uncapped, ...widen].map((c) => c.clause_id),
+      type: "COMPOUNDED_EXPOSURE",
+      burdened_party: "RECEIVING_PARTY",
+      description: "무과실 책임, 기한 없는 의무, 한도 없는 배상이 같은 당사자(받는 쪽)에게 겹칩니다." + (widen.length ? " 보관 허용·잔존 지식 조항은 이 책임이 걸리는 정보와 기간을 더 넓힙니다." : ""),
+      impact: "한 번의 유출이나 해석 다툼이 기한 없이, 과실 여부와 관계없이, 금액 제한 없는 배상으로 이어질 수 있습니다. 각 조항만 볼 때보다 전체 위험이 큽니다.",
+      recommended_action: "세 요소 중 최소 하나를 끊습니다: 책임을 합리적 주의 의무로 바꾸거나, 의무 기간을 정하거나, 배상 한도를 둡니다.",
+      basis: "조항별 판정에서 같은 당사자에게 불리한 책임 요소가 셋 이상 동시에 확인되었습니다.",
+      confidence: "MEDIUM",
+    });
   }
+
   return out;
 }
 
-function negotiationPlan(clauses: ClauseAnalysis[], cross: CrossClauseFinding[]): NegotiationItem[] {
+/** Protections the contract does not contain. Kept apart from clause relations: there is no clause to point at. */
+export function missingProvisions(clauses: ClauseAnalysis[], role: Role, clauseOnly: boolean): MissingProvision[] {
+  if (clauseOnly) return [];
+  const items: { types: string[]; label: string; action: string; impact: Partial<Record<Role, string>>; risk: Partial<Record<Role, RiskLevel>> }[] = [
+    {
+      types: ["exclusions"],
+      label: "비밀정보 예외(공지·기보유·독자 개발 정보)",
+      action: "표준 예외 조항을 추가합니다.",
+      impact: { receiving: "이미 알던 정보나 공개된 정보까지 비밀정보로 다툴 수 있어 받는 쪽 의무가 넓어집니다.", disclosing: "예외가 없으면 받는 쪽 의무가 넓어집니다. 주는 쪽에는 큰 부담이 아닙니다." },
+      risk: { receiving: "HIGH", disclosing: "LOW" },
+    },
+    { types: ["term_survival"], label: "비밀유지 기간", action: "의무 기간 조항을 추가합니다.", impact: {}, risk: {} },
+    { types: ["return_destroy", "retention", "return_archive"], label: "자료 반환·파기", action: "반환·파기 조항을 추가합니다.", impact: {}, risk: {} },
+    { types: ["governing_law", "jurisdiction"], label: "준거법·관할", action: "준거법과 분쟁 해결 조항을 추가합니다.", impact: {}, risk: {} },
+  ];
+  return items
+    .filter((item) => !clauses.some((c) => item.types.includes(c.issue_type)))
+    .map((item, i) => ({
+      finding_id: `m${i + 1}`,
+      label: `${item.label} 조항을 찾지 못했습니다.`,
+      impact: item.impact[role] ?? "해당 사항이 정해지지 않아 해석 다툼이 생길 수 있습니다.",
+      recommended_action: item.action,
+      basis: "조항 분류 결과에 해당 유형이 없습니다. 조항 제목이 다르거나 본문이 일부 누락되었을 수 있습니다.",
+      risk_level: item.risk[role] ?? "MEDIUM",
+      confidence: "LOW" as const,
+    }));
+}
+
+function negotiationPlan(clauses: ClauseAnalysis[], cross: CrossClauseFinding[], missing: MissingProvision[]): NegotiationItem[] {
   const items: NegotiationItem[] = clauses
     .filter((c) => c.negotiation_tier && c.negotiation_tier !== "ACCEPTABLE" && c.negotiation_priority)
     .map((c) => {
@@ -471,16 +563,28 @@ function negotiationPlan(clauses: ClauseAnalysis[], cross: CrossClauseFinding[])
         acceptance_note: { text: k.acceptance || "상대방의 입장을 확인하지 않아 판단할 수 없습니다.", is_estimate: true as const },
       };
     });
+  for (const m of missing) {
+    if (m.risk_level === "LOW") continue;
+    items.push({
+      clause_id: null,
+      priority: m.risk_level === "HIGH" ? "P1" : "P2",
+      tier: "SHOULD_NEGOTIATE",
+      reason: m.label,
+      impact_if_unchanged: m.impact,
+      strategy: m.recommended_action,
+      acceptance_note: { text: "통상적인 조항 추가 요청이지만 상대방 입장은 확인되지 않았습니다.", is_estimate: true },
+    });
+  }
   for (const f of cross) {
-    if (!["MISSING_PROTECTION", "LIABILITY_IMBALANCE", "CONFLICT", "CUMULATIVE_REMEDIES"].includes(f.type)) continue;
+    if (!f.negotiation_needed || !["LIABILITY_IMBALANCE", "CONFLICT", "CUMULATIVE_REMEDIES", "COMPOUNDED_EXPOSURE"].includes(f.type)) continue;
     items.push({
       clause_id: f.clause_ids[0] ?? null,
-      priority: f.type === "LIABILITY_IMBALANCE" ? "P1" : "P2",
+      priority: f.type === "LIABILITY_IMBALANCE" || f.type === "COMPOUNDED_EXPOSURE" ? "P1" : "P2",
       tier: "SHOULD_NEGOTIATE",
       reason: f.description,
       impact_if_unchanged: f.impact,
       strategy: f.recommended_action,
-      acceptance_note: { text: "통상적인 조항 추가 요청이지만 상대방 입장은 확인되지 않았습니다.", is_estimate: true },
+      acceptance_note: { text: "상대방 입장은 확인되지 않았습니다.", is_estimate: true },
     });
   }
   return items.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
@@ -497,8 +601,9 @@ export function buildAnalysis(body: ReviewBody, text: string, options: EngineOpt
   const hash = inputHash(text, body.role, governingLaw, body.purpose, engine);
   const version = options.analysisVersion ?? 1;
   const clauses = [...body.findings].sort((a, b) => a.clause_id - b.clause_id).map((f) => clauseOf(f, body, text, governingLaw));
-  const cross = crossClauseFindings(clauses, body.role, body.confidentialityOnly);
-  const plan = negotiationPlan(clauses, cross);
+  const cross = crossClauseFindings(clauses, body.role);
+  const missing = missingProvisions(clauses, body.role, body.confidentialityOnly);
+  const plan = negotiationPlan(clauses, cross, missing);
   const counts = computeSummary(clauses);
   const critical = clauses
     .filter((c) => c.risk_level === "HIGH")
@@ -530,10 +635,12 @@ export function buildAnalysis(body: ReviewBody, text: string, options: EngineOpt
     summary: { ...counts, critical_findings: critical },
     clauses,
     cross_clause_findings: cross,
+    missing_provisions: missing,
     negotiation_plan: plan,
     pre_signing_checks: [
-      ...plan.filter((p) => p.tier === "MUST_FIX").map((p) => clauses.find((c) => c.clause_id === p.clause_id)?.title ?? p.reason),
-      ...cross.filter((f) => f.type === "MISSING_PROTECTION").map((f) => f.description),
+      ...clauses.filter((c) => c.negotiation_tier === "MUST_FIX").map((c) => c.title),
+      ...missing.filter((m) => m.risk_level === "HIGH").map((m) => m.label),
+      ...cross.filter((f) => f.type === "COMPOUNDED_EXPOSURE" && f.negotiation_needed).map((f) => f.description),
     ],
     limitations: [...new Set(limitations)],
     human_review: { status: "NOT_REVIEWED", reviewer: null, reviewed_at: null },

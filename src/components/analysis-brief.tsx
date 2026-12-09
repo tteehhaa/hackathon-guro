@@ -35,8 +35,12 @@ const CROSS: Record<string, string> = {
   LIABILITY_IMBALANCE: "책임 불균형",
   TERM_INCONSISTENCY: "기간 불일치",
   EXCEPTION_OVERRIDES: "예외가 본문 약화",
-  MISSING_PROTECTION: "누락 조항",
+  CUMULATIVE_REMEDIES: "구제수단 중복",
+  TERMINATION_RETURN_MISMATCH: "종료·반환 시점 불일치",
+  COMPOUNDED_EXPOSURE: "책임 요소 누적",
 };
+const BURDENED: Record<string, string> = { RECEIVING_PARTY: "받는 쪽 부담", DISCLOSING_PARTY: "주는 쪽 부담", BOTH: "양측 부담" };
+const RISK: Record<string, string> = { HIGH: "위험 높음", MEDIUM: "위험 보통", LOW: "우리 쪽 위험 낮음" };
 
 function Section({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
   return (
@@ -50,8 +54,8 @@ function Section({ title, children, open = false }: { title: string; children: R
 const TIER_LABEL = { minimum: "최소 수정", recommended: "권장 수정", strong_protection: "강한 보호" } as const;
 const BURDEN: Record<string, string> = { LOW: "협상 부담 낮음", MEDIUM: "협상 부담 보통", HIGH: "협상 부담 높음" };
 const JUDGMENT: Record<string, { label: string; cls: string }> = {
-  CONFIRMED: { label: "판단 확정", cls: "border-[var(--sig-green-line)] text-[var(--sig-green)]" },
-  PARTIAL: { label: "제한적 판단", cls: "border-[var(--sig-yellow-line)] text-[var(--sig-yellow)]" },
+  CONFIRMED: { label: "원문 근거 확인", cls: "border-[var(--sig-green-line)] text-[var(--sig-green)]" },
+  PARTIAL: { label: "근거 일부 확인", cls: "border-[var(--sig-yellow-line)] text-[var(--sig-yellow)]" },
   HOLD: { label: "판단 보류", cls: "border-dashed border-[var(--sig-grey-line)] text-[var(--sig-grey)]" },
 };
 export const NEGOTIATION: Record<string, { label: string; cls: string }> = {
@@ -59,6 +63,7 @@ export const NEGOTIATION: Record<string, { label: string; cls: string }> = {
   SHOULD_NEGOTIATE: { label: "협상 권장 (SHOULD NEGOTIATE)", cls: "border border-[var(--sig-yellow-line)] bg-[var(--sig-yellow-soft)] text-[var(--sig-yellow)]" },
   ACCEPTABLE: { label: "수용 가능 (ACCEPTABLE)", cls: "border border-[var(--sig-green-line)] bg-[var(--sig-green-soft)] text-[var(--sig-green)]" },
 };
+const CONF: Record<string, string> = { HIGH: "높음", MEDIUM: "보통", LOW: "낮음" };
 const DIM: Record<string, string> = { operations: "업무 부담", cost: "비용·손해", security: "정보 관리·보안", business: "사업 제약", dispute: "분쟁 가능성", leverage: "협상력·거래 관계" };
 
 export function RevisionTabs({ c }: { c: ClauseAnalysis }) {
@@ -106,7 +111,9 @@ export function ClauseDetail({ c, role }: { c: ClauseAnalysis; role: "receiving"
       <p className="flex flex-wrap items-center gap-1.5 text-[12px]">
         {tier ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tier.cls}`}>{tier.label}</span> : null}
         {judgment ? <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${judgment.cls}`}>{judgment.label}</span> : null}
-        <span className="text-muted">신뢰도 {c.confidence}</span>
+        <span className="rounded-full border border-dashed border-line px-2 py-0.5 text-[11px] text-muted">법률 검토 전</span>
+        <span className="text-muted" title="원문이 이 해석을 얼마나 분명하게 뒷받침하는지입니다. 법률 검증 결과가 아닙니다.">문구 해석 확신도 {CONF[c.confidence]} (법률 검토 아님)</span>
+        {c.generated_by === "rules+ai" ? <span className="text-muted">규칙 탐지 + AI 문맥 분석</span> : c.generated_by === "ai" ? <span className="text-muted">AI 분석</span> : <span className="text-muted">규칙 분석</span>}
       </p>
       {c.status_reason ? <p className="text-[12px] text-muted">{c.status_reason}{c.deferral_reasons.length ? ` (${c.deferral_reasons.map((r) => REASON[r]).join(", ")})` : ""}</p> : null}
       {c.priority_reason ? <p className="text-[12px]"><span className="font-medium">우선순위 이유</span> {c.priority_reason}</p> : null}
@@ -125,6 +132,18 @@ export function ClauseDetail({ c, role }: { c: ClauseAnalysis; role: "receiving"
           <div className="rounded-[8px] border border-line p-2"><p className="text-[12px] font-semibold">상대방</p><Points title="유리한 점" items={theirs.favorable} /><Points title="불리한 점" items={theirs.unfavorable} /></div>
         </div>
       )}
+      {c.interactions.length ? (
+        <div className="rounded-[8px] border border-line p-2">
+          <p className="text-[12px] font-semibold">다른 조항과 함께 볼 때</p>
+          <ul className="list-disc pl-4">
+            {c.interactions.map((x) => (
+              <li key={`${x.source}${x.effect}`}>
+                <span className="text-[12px] text-muted">{x.for_party === "BOTH" ? "양측" : PARTY[x.for_party]}{x.changes_risk ? " · 위험도 상향" : ""}{x.source === "ai" ? " · AI" : ""}</span> {x.effect}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {c.legal_basis.length ? (
         <div>
           <p className="text-[12px] font-semibold">법적 근거</p>
@@ -154,6 +173,26 @@ export function ClauseDetail({ c, role }: { c: ClauseAnalysis; role: "receiving"
   );
 }
 
+function CrossSection({ title, items, empty, onPick, short }: { title: string; items: AnalysisV2["cross_clause_findings"]; empty: string; onPick: (id: string) => void; short: (id: string) => string }) {
+  return (
+    <Section title={`${title} (${items.length})`} open={items.some((f) => f.negotiation_needed)}>
+      {items.length === 0 ? <p>{empty}</p> : null}
+      {items.map((f) => (
+        <div key={f.finding_id} className="border-t border-line pt-2">
+          <p className="font-semibold">{CROSS[f.type] ?? f.type} <span className="text-[12px] font-normal text-muted">{BURDENED[f.burdened_party]} · {RISK[f.risk_level]}</span></p>
+          <p className="flex flex-wrap gap-1">
+            {f.clause_ids.map((id) => (
+              <button key={id} type="button" className="rounded-[6px] border border-line px-2 py-0.5 text-xs underline" onClick={() => onPick(id)}>{short(id)}</button>
+            ))}
+          </p>
+          <p>{f.description}</p>
+          <p className="text-muted">영향: {f.impact} 조치: {f.recommended_action}</p>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 export function AnalysisBrief({ analysis: a, onPick }: { analysis: AnalysisV2; onPick: (clauseId: string) => void }) {
   const deferred = a.clauses.filter((c) => c.review_status === "DEFERRED" || c.review_status === "UNANALYZABLE");
   const facts = [...new Set(a.clauses.flatMap((c) => c.missing_information))];
@@ -162,20 +201,15 @@ export function AnalysisBrief({ analysis: a, onPick }: { analysis: AnalysisV2; o
     <section className="mt-6" aria-label="계약 전체 분석">
       <h2 className="text-lg font-semibold">계약 전체 분석</h2>
       <p className="text-xs text-muted">엔진 {a.engine.ruleset_version} / 스키마 {a.engine.schema_version}</p>
-      <Section title={`조항 간 충돌·누락 (${a.cross_clause_findings.length})`} open>
-        {a.cross_clause_findings.length === 0 ? <p>조항 간 충돌이나 누락을 찾지 못했습니다.</p> : null}
-        {a.cross_clause_findings.map((f) => (
-          <div key={f.finding_id} className="border-t border-line pt-2">
-            <p className="font-semibold">{CROSS[f.type] ?? f.type}</p>
-            {f.clause_ids.length ? (
-              <p className="flex flex-wrap gap-1">
-                {f.clause_ids.map((id) => (
-                  <button key={id} type="button" className="rounded-[6px] border border-line px-2 py-0.5 text-xs underline" onClick={() => onPick(id)}>{short(id)}</button>
-                ))}
-              </p>
-            ) : null}
-            <p>{f.description}</p>
-            <p className="text-muted">영향: {f.impact} 조치: {f.recommended_action}</p>
+      <CrossSection title="조항 간 충돌" items={a.cross_clause_findings.filter((f) => f.category === "CONFLICT")} empty="서로 부딪히는 조항을 찾지 못했습니다." onPick={onPick} short={short} />
+      <CrossSection title="누적 위험" items={a.cross_clause_findings.filter((f) => f.category === "CUMULATIVE_RISK")} empty="여러 조항이 겹쳐 커지는 위험을 찾지 못했습니다." onPick={onPick} short={short} />
+      <Section title={`누락 조항 (${a.missing_provisions.length})`} open={a.missing_provisions.some((m) => m.risk_level !== "LOW")}>
+        {a.missing_provisions.length === 0 ? <p>빠진 표준 조항을 찾지 못했습니다.</p> : null}
+        {a.missing_provisions.map((m) => (
+          <div key={m.finding_id} className="border-t border-line pt-2">
+            <p className="font-semibold">{m.label} <span className="text-[12px] font-normal text-muted">{RISK[m.risk_level]}</span></p>
+            <p>{m.impact}</p>
+            <p className="text-muted">조치: {m.recommended_action} ({m.basis})</p>
           </div>
         ))}
       </Section>
