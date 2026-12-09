@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { clearRecords, confirmClause, confirmMap, readCached, readCurrent, readDraft, readLast, readScreen, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
-import { decodeShare, encodeShare, shareFromReview, summaryText, type SharePayload } from "@/lib/share";
+import { normalizeText } from "@/lib/review/normalize";
+import { decodeShare, encodeShare, shareFromReview, type SharePayload } from "@/lib/share";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell, SignalMark } from "./shell";
+import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
 
 const TONE: Record<Color, string> = {
-  red: "border-sig-red bg-[var(--red-soft)]",
-  yellow: "border-sig-yellow bg-[var(--yellow-soft)]",
-  green: "border-sig-green bg-[var(--green-soft)]",
-  review: "border-sig-grey bg-[var(--grey-soft)]",
+  red: "border-[var(--sig-red-line)] bg-[var(--sig-red-soft)]",
+  yellow: "border-[var(--sig-yellow-line)] bg-[var(--sig-yellow-soft)]",
+  green: "border-[var(--sig-green-line)] bg-[var(--sig-green-soft)]",
+  review: "border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
 };
+
+const SHORT: Record<Color, string> = { red: "빨강", yellow: "노랑", green: "초록", review: "회색" };
 
 function recolor(body: ReviewBody, role: Role): ReviewBody {
   return {
@@ -27,6 +31,13 @@ function keyFor(key: string, role: Role) {
   const parts = key.split(":");
   parts[1] = role;
   return parts.join(":");
+}
+
+function leadLine(summary: ReviewBody["summary"]) {
+  if (summary.red > 0) return `빨강 ${summary.red}개 — 서명 전 꼭 확인`;
+  if (summary.yellow > 0) return `노랑 ${summary.yellow}개 — 확인 권장`;
+  if (summary.review > 0) return `회색 ${summary.review}개 — 추가 확인 필요`;
+  return `초록 ${summary.green}개 — 특별한 문제 없음`;
 }
 
 export default function ReviewView() {
@@ -55,8 +66,11 @@ export default function ReviewView() {
     const delta = current.summary.red - last.summary.red;
     return `지난번보다 빨강 ${delta > 0 ? "+" : ""}${delta}`;
   });
-  const [highlight, setHighlight] = useState("");
-  const [sourceText] = useState(() => (typeof window === "undefined" ? "" : readDraft()?.text ?? ""));
+  const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraft()?.text ?? "")));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Color | "all">("all");
+  const [tab, setTab] = useState<"source" | "signals">("signals");
 
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
@@ -81,11 +95,62 @@ export default function ReviewView() {
     return [...body.findings].sort((a, b) => COLOR_RANK[a.color] - COLOR_RANK[b.color] || a.clause_id - b.clause_id);
   }, [body]);
 
+  const visible = useMemo(
+    () => (filter === "all" ? findings : findings.filter((finding) => finding.color === filter)),
+    [filter, findings],
+  );
+  const marks = useMemo(() => (body ? buildMarks(body, sourceText, filter) : []), [body, sourceText, filter]);
+  const confirmedIds = useMemo(() => new Set(Object.keys(confirmed)), [confirmed]);
+
+  const choose = useCallback((id: string, from: "source" | "card") => {
+    setSelectedId(id);
+    if (from === "source") {
+      setTab("signals");
+      requestAnimationFrame(() => scrollToId(`card-${id}`));
+    } else {
+      setTab("source");
+      requestAnimationFrame(() => scrollToId(`src-clause-${id}`));
+    }
+  }, []);
+
+  const step = useCallback((direction: 1 | -1) => {
+    if (!visible.length) return;
+    const index = visible.findIndex((finding) => String(finding.clause_id) === selectedId);
+    const next = visible[(index + direction + visible.length) % visible.length];
+    if (next) choose(String(next.clause_id), "card");
+  }, [choose, selectedId, visible]);
+
+  const stepRed = useCallback((direction: 1 | -1) => {
+    const reds = findings.filter((finding) => finding.color === "red");
+    if (!reds.length) return;
+    const index = reds.findIndex((finding) => String(finding.clause_id) === selectedId);
+    const next = reds[(index + direction + reds.length) % reds.length];
+    if (next) choose(String(next.clause_id), "card");
+  }, [choose, findings, selectedId]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.key === "j" || event.key === "J") {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === "k" || event.key === "K") {
+        event.preventDefault();
+        step(-1);
+      } else if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        stepRed(1);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, stepRed]);
+
   async function changeRole(role: Role) {
     if (!body || busy) return;
     const draft = readDraft();
-    const optimistic = recolor(body, role);
-    setBody(optimistic);
+    setBody(recolor(body, role));
     const cached = readCached(keyFor(body.reviewKey, role));
     if (cached) {
       setBody(cached);
@@ -123,24 +188,21 @@ export default function ReviewView() {
     }
   }
 
-  async function copySummary() {
-    const source = share
-      ? summaryText({
-          role: share.role,
-          summary: share.summary,
-          top: share.top.map((item) => item.issue),
-          missing: share.missing,
-        })
-      : body
-        ? summaryText({
-            role: body.role,
-            summary: body.summary,
-            top: findings.filter((finding) => finding.color !== "green").slice(0, 3).map((finding) => finding.issue),
-            missing: (screen?.missing ?? []).map((item) => item.label),
-          })
-        : "";
-    await navigator.clipboard.writeText(source);
-    setMessage("결과 요약을 복사했어요.");
+  async function copyFixes() {
+    if (!body) return;
+    const lines = findings
+      .filter((finding) => finding.color === "red" || finding.color === "yellow")
+      .map((finding) => {
+        const chunk = body.chunks.find((item) => item.id === finding.clause_id);
+        const name = chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`;
+        const head = `${name} · ${COLOR_LABEL[finding.color]} · ${finding.issue}`;
+        if (purpose === "amend") return `${head}\n상대에게 보낼 수정 문구: ${finding.suggestion}\n근거: ${finding.quote}`;
+        if (purpose === "report") return `${head}\n내부 보고용 한 줄: ${finding.reason}`;
+        return `${head}\n서명 전에 확인할 점: ${finding.reason}\n근거: ${finding.quote}`;
+      });
+    const text = [`NDA 신호등 (가상) · ${ROLE_LABEL[body.role]} · ${PURPOSE_LABEL[purpose]}`, ...lines, "법률 자문이 아닌 검토 보조"].join("\n\n");
+    await navigator.clipboard.writeText(text);
+    setMessage("수정 요청 목록을 복사했어요.");
   }
 
   async function makeShare() {
@@ -149,7 +211,7 @@ export default function ReviewView() {
     const encoded = await encodeShare(payload);
     const url = `${window.location.origin}/review#${encoded.token}`;
     if (url.length > 2000) {
-      await copySummary();
+      await copyFixes();
       setMessage("링크가 길어 복사로 대신합니다. 받는 사람은 원문을 볼 수 없어요.");
       return;
     }
@@ -157,262 +219,266 @@ export default function ReviewView() {
     setMessage("공유 링크를 복사했어요. 받는 사람은 원문을 볼 수 없어요.");
   }
 
-  if (share) {
-    return (
-      <Shell step={3}>
-        <p className="text-xs text-muted">공유된 결과 요약 · 받는 사람은 원문을 볼 수 없어요</p>
-        <h1 className="mt-2 text-2xl font-semibold">검토 요약</h1>
-        <ProfileBits
-          verdict={share.verdict}
-          structure={share.structure}
-          role={share.role}
-          purpose={share.purpose}
-          law={null}
-          term={null}
-          count={share.saved ?? 0}
-        />
-        <SummaryGrid summary={share.summary} confirmed={0} total={0} />
-        <ul className="mt-4 space-y-2">
-          {share.top.map((item) => (
-            <li key={item.issue} className={`rounded-xl border px-3 py-3 text-sm ${TONE[item.color]}`}>
-              <SignalMark color={item.color} label={COLOR_LABEL[item.color]} />
-              <p className="mt-2 font-medium">{item.issue}</p>
-            </li>
-          ))}
-        </ul>
-        {share.missing.length ? <Missing labels={share.missing} /> : null}
-        {share.clauseOnly ? <p className="mt-3 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
-        <Link href="/" className="mt-6 block rounded-xl bg-accent px-4 py-3 text-center text-sm font-semibold text-white">
-          내 NDA도 1분 검토하기
-        </Link>
-      </Shell>
-    );
-  }
+  if (share) return <ShareView payload={share} />;
 
   if (!body) {
     return (
-      <Shell step={3}>
+      <Shell step={3} wide>
         <p className="text-sm">{message || "보여줄 검토 결과가 없어요."}</p>
-        <Link href="/" className="mt-4 inline-block text-sm underline">
-          처음으로
-        </Link>
+        <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
       </Shell>
     );
   }
 
-  const savedMinutes = body.confidentialityOnly ? body.findings.length : (screen?.clauseCount ?? body.findings.length);
   const done = findings.filter((finding) => confirmed[String(finding.clause_id)]).length;
+  const structure = screen?.partyStructure === "mutual" ? "쌍방" : screen?.partyStructure === "unilateral" ? "일방" : "";
+  const core = screen ? `핵심 조항 ${screen.coreClauses.found}/${screen.coreClauses.total}` : "";
+
+  const signalPane = (
+    <div className="pane space-y-2 pr-1">
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>전체</FilterChip>
+        {(["red", "yellow", "green", "review"] as Color[]).map((color) => (
+          <FilterChip key={color} active={filter === color} onClick={() => setFilter(filter === color ? "all" : color)}>
+            {SHORT[color]} {body.summary[color]}
+          </FilterChip>
+        ))}
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 빨강</button>
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 빨강</button>
+      </div>
+      {visible.map((finding) => {
+        const id = String(finding.clause_id);
+        const open = selectedId === id;
+        const chunk = body.chunks.find((item) => item.id === finding.clause_id);
+        return (
+          <article
+            key={`${finding.clause_id}-${finding.issue_type}`}
+            id={`card-${id}`}
+            className={`rounded-[10px] border px-3 py-3 ${TONE[finding.color]} ${open ? "hl-selected" : ""} ${hoverId === id ? "hl-hover" : ""}`}
+            style={{ scrollMarginTop: 12 }}
+            onMouseEnter={() => setHoverId(id)}
+            onMouseLeave={() => setHoverId(null)}
+          >
+            <button type="button" className="w-full text-left" onClick={() => choose(id, "card")}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <SignalMark color={finding.color} label={COLOR_LABEL[finding.color]} />
+                <span className="text-[12px] text-muted">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}{confirmed[id] ? " · 확인" : ""}</span>
+              </div>
+              <h2 className="mt-1 text-[16px] font-semibold leading-6">
+                [{SHORT[finding.color]}] {chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`}
+              </h2>
+              <p className="text-sm leading-[22px]">{finding.issue}</p>
+            </button>
+            {open ? (
+              <div className="mt-2 space-y-2 text-sm leading-[22px]">
+                {finding.color === "review" ? <p>원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항입니다. 사람이 직접 확인해 주세요.</p> : null}
+                <p>{purpose === "report" ? finding.reason : purpose === "amend" ? null : finding.reason}</p>
+                <p className="text-[12px] font-medium">{purpose === "amend" ? "상대에게 보낼 수정 문구" : purpose === "report" ? "내부 보고용 한 줄" : "서명 전에 확인할 점"}</p>
+                {purpose !== "report" && finding.suggestion && finding.suggestion !== "No change suggested." ? <p>{finding.suggestion}</p> : null}
+                {finding.quote ? <p className="text-[12px] leading-[18px] text-muted">“{finding.quote}”</p> : null}
+                {!finding.quote_span ? <p className="text-[12px]">원문 위치 없음 — 추가 확인 필요</p> : null}
+                {finding.source === "ai" ? <p className="text-[12px]">AI 초안 — 사람 확인 전</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="rounded-[6px] border border-line bg-surface px-2 py-1 text-xs" onClick={() => choose(id, "card")}>원문에서 보기</button>
+                  <button
+                    type="button"
+                    className={`rounded-[6px] px-3 py-1.5 text-sm ${confirmed[id] ? "border border-accent" : "bg-accent text-white"}`}
+                    onClick={() => setConfirmed(confirmClause(body.docHash, id))}
+                  >
+                    사람 확인함
+                  </button>
+                  {confirmed[id] ? (
+                    <button type="button" className="text-xs text-muted underline" onClick={() => setConfirmed(undoClause(body.docHash, id))}>되돌리기</button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </article>
+        );
+      })}
+      {screen?.missing.length ? (
+        <section className="rounded-[10px] border border-dashed border-[var(--sig-grey-line)] bg-surface px-3 py-3 text-sm">
+          <h2 className="font-semibold">빠진 조항</h2>
+          <ul className="mt-1">
+            {screen.missing.map((item) => <li key={item.item}>{item.label} · 확인 권장</li>)}
+          </ul>
+        </section>
+      ) : null}
+      {screen ? (
+        <p className="text-xs text-muted">문서에 없는 조항: {screen.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(", ") || "없음"}</p>
+      ) : null}
+    </div>
+  );
 
   return (
-    <Shell step={3}>
-      <p className="text-sm font-medium">약 {savedMinutes}분 절약 (추정)</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full border border-line px-2 py-1">{body.modeLabel}</span>
-        <span className="rounded-full border border-line px-2 py-1">{body.mode === "live" ? "AI 판단" : body.mode === "mixed" ? "일부 규칙 판단" : "규칙 판단"}</span>
-        <span>AI 초안 — 사람 확인 전</span>
-      </div>
-      {body.confidentialityOnly ? <p className="mt-3 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
-      {screen ? (
-        <ProfileBits
-          verdict={screen.isNda.verdict}
-          structure={screen.partyStructure}
-          role={body.role}
-          purpose={purpose}
-          law={screen.governingLaw}
-          term={screen.term}
-          count={screen.clauseCount}
-        />
-      ) : null}
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
-          <button key={value} type="button" disabled={busy} onClick={() => void changeRole(value)} className={`rounded-xl border px-2 py-2 text-sm ${body.role === value ? "border-accent bg-card" : "border-line"}`}>
-            {ROLE_LABEL[value]}
-          </button>
-        ))}
-      </div>
-      <label className="mt-3 block text-sm">
-        검토 목적
-        <select value={purpose} onChange={(event) => setPurpose(event.target.value as Purpose)} className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2">
-          {(Object.keys(PURPOSE_LABEL) as Purpose[]).map((value) => (
-            <option key={value} value={value}>
-              {PURPOSE_LABEL[value]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <SummaryGrid summary={body.summary} confirmed={done} total={findings.length} />
-      {compare ? <p className="mt-3 text-sm">지난번 NDA와 비교: {compare}</p> : null}
-      {busy ? <p className="mt-2 text-xs text-muted">방향을 바꿔 설명을 다시 작성하는 중</p> : null}
-      <div className="mt-4 space-y-3">
-        {findings.map((finding) => (
-          <article key={`${finding.clause_id}-${finding.issue_type}`} id={`c-${finding.clause_id}`} className={`rounded-2xl border px-3 py-3 ${TONE[finding.color]}`}>
-            <div className="flex items-start justify-between gap-3">
-              <SignalMark color={finding.color} label={COLOR_LABEL[finding.color]} />
-              <span className="text-xs">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}</span>
-            </div>
-            <h2 className="mt-2 text-base font-semibold">
-              <button
-                type="button"
-                className="underline"
-                onClick={() => {
-                  setHighlight(finding.quote);
-                  requestAnimationFrame(() => document.getElementById("src-mark")?.scrollIntoView({ block: "center" }));
-                }}
-              >
-                {chunkLabel(body, finding)}
-              </button>
-              <span className="ml-2 font-normal">{finding.issue}</span>
-            </h2>
-            <p className="mt-2 text-sm leading-6">{purpose === "report" ? finding.reason : purpose === "amend" ? null : finding.reason}</p>
-            {purpose === "sign" ? <p className="mt-2 text-xs font-medium">서명 전에 확인할 점</p> : null}
-            {purpose === "amend" ? <p className="mt-2 text-xs font-medium">상대에게 보낼 수정 문구</p> : null}
-            {purpose === "report" ? <p className="mt-2 text-xs font-medium">내부 보고용 한 줄</p> : null}
-            {purpose !== "report" && finding.suggestion && finding.suggestion !== "No change suggested." ? (
-              <p className="mt-1 text-sm leading-6">{finding.suggestion}</p>
-            ) : null}
-            {finding.quote ? <p className="mt-2 text-xs leading-5 text-muted">“{finding.quote}”</p> : null}
-            {finding.source === "ai" ? <p className="mt-1 text-xs">AI 초안 — 사람 확인 전</p> : null}
-            <div className="mt-3 flex gap-3 text-sm">
-              <button
-                type="button"
-                onClick={() => setConfirmed(confirmClause(body.docHash, String(finding.clause_id)))}
-                className={`rounded-lg px-3 py-1.5 ${confirmed[String(finding.clause_id)] ? "border border-accent text-ink" : "bg-accent text-white"}`}
-              >
-                사람 확인함
-              </button>
-              {confirmed[String(finding.clause_id)] ? (
-                <button type="button" className="text-muted underline" onClick={() => setConfirmed(undoClause(body.docHash, String(finding.clause_id)))}>
-                  되돌리기
-                </button>
-              ) : null}
-            </div>
-          </article>
-        ))}
-      </div>
-      {screen?.missing.length ? <Missing labels={screen.missing.map((item) => item.label)} /> : null}
-      {screen ? (
-        <p className="mt-4 text-sm text-muted">
-          못 찾은 핵심 조항: {screen.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(", ") || "없음"}
+    <Shell step={3} wide>
+      <div className="mb-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
+          <p className="text-sm">확인 {done}/{findings.length}</p>
+        </div>
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          <SignalMark color="red" label={`빨강 ${body.summary.red}`} />
+          <SignalMark color="yellow" label={`노랑 ${body.summary.yellow}`} />
+          <SignalMark color="green" label={`초록 ${body.summary.green}`} />
+          <SignalMark color="review" label={`회색 ${body.summary.review}`} />
         </p>
-      ) : null}
-      {sourceText ? (
-        <details className="mt-4 rounded-xl border border-line bg-card px-3 py-2 text-sm" open={Boolean(highlight)}>
-          <summary>원문 보기</summary>
-          <p className="mt-2 whitespace-pre-wrap leading-6">{highlight ? highlightQuote(sourceText, highlight) : sourceText}</p>
-        </details>
-      ) : null}
-      <div className="mt-5 grid gap-2">
-        <button type="button" onClick={() => void copySummary()} className="rounded-xl border border-line bg-card px-4 py-3 text-sm">
-          결과 요약 복사
-        </button>
-        <button type="button" onClick={() => void makeShare()} className="rounded-xl border border-line bg-card px-4 py-3 text-sm">
-          공유 링크
-        </button>
-        <p className="text-xs text-muted">받는 사람은 원문을 볼 수 없어요.</p>
-        <button type="button" disabled className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
-          변호사 검토 연결 · 준비 중 (v2)
-        </button>
+        <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-sm">
+          {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
+            <button key={value} type="button" disabled={busy} onClick={() => void changeRole(value)} className={`rounded-[6px] border px-2 py-1 ${body.role === value ? "border-accent bg-surface font-semibold" : "border-line"}`}>
+              {ROLE_LABEL[value]}
+            </button>
+          ))}
+          <label className="inline-flex items-center gap-1">
+            목적
+            <select value={purpose} onChange={(event) => setPurpose(event.target.value as Purpose)} className="rounded-[6px] border border-line bg-surface px-2 py-1">
+              {(Object.keys(PURPOSE_LABEL) as Purpose[]).map((value) => <option key={value} value={value}>{PURPOSE_LABEL[value]}</option>)}
+            </select>
+          </label>
+          <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
+          <span className="rounded-full border border-line px-2 py-0.5 text-[12px]">{body.modeLabel}</span>
+        </div>
+        {body.confidentialityOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
+        {compare ? <p className="mt-1 text-sm text-muted">지난번 NDA와 비교: {compare}</p> : null}
+        {busy ? <p className="mt-1 text-xs text-muted">방향을 바꿔 설명을 다시 작성하는 중</p> : null}
+        <p className="mt-1 text-[12px] text-muted">회색 = 원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항. 사람이 직접 확인합니다.</p>
+      </div>
+      <div className="no-print mb-3 flex gap-2 md:hidden">
+        <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "source" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("source")}>원문</button>
+        <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "signals" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("signals")}>신호 {findings.length}</button>
+      </div>
+      <div className="review-grid grid items-start gap-4 md:grid-cols-[minmax(0,58%)_minmax(0,42%)]">
+        <div className={tab === "source" ? "block" : "hidden md:block"}>
+          {sourceText ? (
+            <SourcePane
+              text={sourceText}
+              marks={marks}
+              legend="signal"
+              selectedId={selectedId}
+              hoverId={hoverId}
+              confirmedIds={confirmedIds}
+              onSelect={(id) => choose(id, "source")}
+              onHover={setHoverId}
+            />
+          ) : (
+            <div className="rounded-[10px] border border-line bg-surface p-4 text-sm">
+              <p>원문을 다시 불러올 수 없어요. 문서를 다시 올려 주세요.</p>
+              <Link href="/" className="mt-3 inline-block underline">처음으로</Link>
+            </div>
+          )}
+          {tab === "source" && selectedId ? (
+            <div className="no-print sticky bottom-0 mt-2 rounded-[10px] border border-line bg-surface p-3 text-sm md:hidden">
+              <p>{findings.find((finding) => String(finding.clause_id) === selectedId)?.issue}</p>
+              <button type="button" className="mt-2 underline" onClick={() => setTab("signals")}>신호 목록에서 보기</button>
+            </div>
+          ) : null}
+        </div>
+        <div className={tab === "signals" ? "block" : "hidden md:block"}>{signalPane}</div>
+      </div>
+      <div className="no-print mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <button type="button" onClick={() => void copyFixes()} className="rounded-[6px] border border-line bg-surface px-3 py-2">수정 요청 목록 복사</button>
+        <button type="button" onClick={() => void makeShare()} className="rounded-[6px] border border-line bg-surface px-3 py-2">공유 링크</button>
+        <button type="button" onClick={() => window.print()} className="rounded-[6px] border border-line bg-surface px-3 py-2">인쇄</button>
+        <button type="button" disabled className="text-xs text-muted">변호사 검토 연결 · 준비 중 (v2)</button>
+        <span className="text-xs text-muted">받는 사람은 원문을 볼 수 없어요</span>
         <button
           type="button"
+          className="text-sm text-muted underline"
           onClick={() => {
             clearRecords();
             setMessage("내 기기의 기록을 지웠어요.");
             setBody(null);
             setConfirmed({});
           }}
-          className="text-sm text-muted underline"
         >
           내 기록 지우기
         </button>
       </div>
-      {message ? <p className="mt-3 text-sm">{message}</p> : null}
-      {body.notices.map((notice) => (
-        <p key={notice} className="mt-2 text-sm text-muted">
-          {notice}
-        </p>
-      ))}
-      <p className="mt-6 text-[11px] text-muted">
-        검토 키 {body.reviewKey} · {body.promptVersion} · {body.model} · {body.rulesVersion}
-      </p>
+      {message ? <p className="mt-2 text-sm">{message}</p> : null}
+      {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
+      <p className="mt-4 text-[11px] text-muted">검토 키 {body.reviewKey} · {body.promptVersion} · {body.model} · {body.rulesVersion}</p>
     </Shell>
   );
 }
 
-function chunkLabel(body: ReviewBody, finding: Finding) {
-  const chunk = body.chunks.find((item) => item.id === finding.clause_id);
-  return chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`;
-}
-
-function highlightQuote(text: string, quote: string) {
-  const at = text.indexOf(quote);
-  if (at < 0) return text;
+function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <>
-      {text.slice(0, at)}
-      <mark id="src-mark" className="bg-[#f3d48a]">{quote}</mark>
-      {text.slice(at + quote.length)}
-    </>
+    <button type="button" onClick={onClick} className={`rounded-full border px-2 py-1 text-xs ${active ? "border-accent bg-surface font-semibold" : "border-line"}`}>
+      {children}
+    </button>
   );
 }
 
-function SummaryGrid({ summary, confirmed, total }: { summary: ReviewBody["summary"]; confirmed: number; total: number }) {
-  const cells: { key: Color; n: number }[] = [
-    { key: "red", n: summary.red },
-    { key: "yellow", n: summary.yellow },
-    { key: "green", n: summary.green },
-    { key: "review", n: summary.review },
-  ];
-  return (
-    <div className="mt-4">
-      {total ? <p className="mb-2 text-sm">확인 {confirmed}/{total}</p> : null}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {cells.map((cell) => (
-          <div key={cell.key} className={`rounded-xl border px-2 py-2 text-sm ${TONE[cell.key]}`}>
-            <SignalMark color={cell.key} label={COLOR_LABEL[cell.key]} />
-            <p className="mt-1 text-lg font-semibold">{cell.n}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+function buildMarks(body: ReviewBody, text: string, filter: Color | "all"): SourceMark[] {
+  if (!text) return [];
+  const best = new Map<number, Finding>();
+  for (const finding of body.findings) {
+    const current = best.get(finding.clause_id);
+    if (!current || COLOR_RANK[finding.color] < COLOR_RANK[current.color]) best.set(finding.clause_id, finding);
+  }
+  const marks: SourceMark[] = [];
+  for (const chunk of body.chunks) {
+    const finding = best.get(chunk.id);
+    if (!finding) continue;
+    if (filter !== "all" && finding.color !== filter) continue;
+    const start = clamp(chunk.start, text.length);
+    const end = clamp(Math.max(chunk.end, start), text.length);
+    let quoteStart: number | null = null;
+    let quoteEnd: number | null = null;
+    if (finding.quote_span && finding.quote_span.start >= start && finding.quote_span.end <= end) {
+      quoteStart = finding.quote_span.start;
+      quoteEnd = finding.quote_span.end;
+    } else if (finding.quote) {
+      const at = text.slice(start, end).indexOf(finding.quote);
+      if (at >= 0) {
+        quoteStart = start + at;
+        quoteEnd = quoteStart + finding.quote.length;
+      }
+    }
+    marks.push({
+      id: String(chunk.id),
+      start,
+      end,
+      quoteStart,
+      quoteEnd,
+      kind: finding.color,
+      label: `[${SHORT[finding.color]}]`,
+      aria: `${chunk.number} ${chunk.heading}, ${SHORT[finding.color]} ${COLOR_LABEL[finding.color]}`,
+    });
+  }
+  return marks;
 }
 
-function ProfileBits(props: {
-  verdict: string;
-  structure: string;
-  role: Role;
-  purpose: Purpose;
-  law: string | null;
-  term: string | null;
-  count: number;
-}) {
-  const structure = props.structure === "mutual" ? "쌍방" : props.structure === "unilateral" ? "일방" : "불명";
-  const verdict = props.verdict === "nda" ? "NDA로 보여요" : props.verdict === "ambiguous" ? "애매해요" : "NDA로 보이지 않아요";
+function clamp(value: number, length: number) {
+  return Math.max(0, Math.min(length, value));
+}
+
+function ShareView({ payload }: { payload: SharePayload }) {
   return (
-    <section className="mt-4 rounded-2xl border border-line bg-card px-3 py-3 text-sm leading-6">
-      <h2 className="font-semibold">NDA 프로필</h2>
-      <p>
-        {verdict} · {structure} · {ROLE_LABEL[props.role]} · {PURPOSE_LABEL[props.purpose]}
+    <Shell step={3}>
+      <p className="text-xs text-muted">공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
+      <h1 className="mt-2 text-[24px] font-semibold leading-8">{leadLine(payload.summary)}</h1>
+      <p className="mt-2 flex flex-wrap gap-3 text-sm">
+        <SignalMark color="red" label={`빨강 ${payload.summary.red}`} />
+        <SignalMark color="yellow" label={`노랑 ${payload.summary.yellow}`} />
+        <SignalMark color="green" label={`초록 ${payload.summary.green}`} />
+        <SignalMark color="review" label={`회색 ${payload.summary.review}`} />
       </p>
-      <p>
-        {props.law ? `준거법 ${props.law}` : "준거법 표시 없음"}
-        {props.term ? ` · 기간 ${props.term}` : ""} · 조항 {props.count}
-      </p>
-    </section>
-  );
-}
-
-function Missing({ labels }: { labels: string[] }) {
-  return (
-    <section className="mt-4 rounded-2xl border border-dashed border-sig-grey bg-card px-3 py-3 text-sm">
-      <h2 className="font-semibold">
-        <SignalMark color="review" label="빠진 조항" />
-      </h2>
-      <ul className="mt-2 space-y-1">
-        {labels.map((label) => (
-          <li key={label}>{label} · 확인 권장</li>
+      <ul className="mt-4 space-y-2">
+        {payload.top.map((item) => (
+          <li key={item.issue} className={`rounded-[10px] border px-3 py-3 text-sm ${TONE[item.color]}`}>
+            <SignalMark color={item.color} label={COLOR_LABEL[item.color]} />
+            <p className="mt-1 font-semibold">{item.issue}</p>
+          </li>
         ))}
       </ul>
-    </section>
+      {payload.missing.length ? (
+        <p className="mt-3 text-sm">빠진 조항: {payload.missing.join(", ")}</p>
+      ) : null}
+      {payload.clauseOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
+      <Link href="/" className="mt-6 block rounded-[10px] bg-accent px-4 py-3 text-center text-sm font-semibold text-white">
+        내 NDA도 1분 검토하기
+      </Link>
+    </Shell>
   );
 }

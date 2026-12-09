@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { readDraft, readPrefs, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
+import { normalizeText } from "@/lib/review/normalize";
+import { chunkDocument } from "@/lib/review/chunk";
 import { PURPOSE_LABEL, ROLE_LABEL, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell } from "./shell";
+import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
 
 const MISSING_SHORT: Record<string, string> = {
   definition: "정의",
@@ -26,6 +29,12 @@ function headline(report: ScreenReport) {
   return `${who} NDA로 보여요 · ${core}${gapText}`;
 }
 
+function locate(text: string, quote: string) {
+  const at = text.indexOf(quote);
+  if (at >= 0) return { start: at, end: at + quote.length };
+  return null;
+}
+
 export default function ScreenView() {
   const router = useRouter();
   const [draft] = useState<Draft | null>(() => (typeof window === "undefined" ? null : readDraft()));
@@ -36,6 +45,9 @@ export default function ScreenView() {
   const [accepted, setAccepted] = useState(false);
   const [forceNda, setForceNda] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"source" | "report">("report");
 
   useEffect(() => {
     if (!draft?.text) return;
@@ -63,6 +75,9 @@ export default function ScreenView() {
     return () => controller.abort();
   }, [draft]);
 
+  const text = useMemo(() => (draft?.text ? normalizeText(draft.text) : ""), [draft]);
+  const marks = useMemo(() => buildMarks(text, report), [text, report]);
+
   async function startReview(confidentialityOnly: boolean) {
     if (!draft || busy) return;
     setBusy(true);
@@ -72,13 +87,7 @@ export default function ScreenView() {
       const response = await fetch("/api/review", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          text: draft.text,
-          role,
-          purpose,
-          sampleId: draft.sampleId,
-          confidentialityOnly,
-        }),
+        body: JSON.stringify({ text: draft.text, role, purpose, sampleId: draft.sampleId, confidentialityOnly }),
       });
       const body = (await response.json()) as ReviewBody & { error?: { message: string } };
       if (!response.ok || !body.findings) {
@@ -94,83 +103,60 @@ export default function ScreenView() {
     }
   }
 
+  function focusMark(id: string) {
+    setSelectedId(id);
+    setTab("source");
+    requestAnimationFrame(() => scrollToId(`src-clause-${id}`));
+  }
+
   if (!draft?.text) {
     return (
-      <Shell step={2}>
+      <Shell step={2} wide>
         <p className="text-sm text-muted">올릴 글이 없어요.</p>
-        <Link href="/" className="mt-4 inline-block text-sm underline">
-          처음으로
-        </Link>
+        <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
       </Shell>
     );
   }
 
   if (!report) {
     return (
-      <Shell step={2}>
+      <Shell step={2} wide>
         <p className="text-sm text-muted">{error || "규칙으로 읽고 있어요."}</p>
-        {error ? (
-          <Link href="/" className="mt-4 inline-block text-sm underline">
-            처음으로
-          </Link>
-        ) : null}
+        {error ? <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link> : null}
       </Shell>
     );
   }
 
   const notNda = report.isNda.verdict === "not_nda";
   const ambiguous = report.isNda.verdict === "ambiguous";
-  const showChoices = !notNda && (!ambiguous || accepted) || forceNda || (notNda && report.confidentialityClauseOnly);
+  const showChoices = (!notNda && (!ambiguous || accepted)) || forceNda || (notNda && report.confidentialityClauseOnly);
   const clauseOnly = notNda && report.confidentialityClauseOnly && !forceNda;
 
-  return (
-    <Shell step={2}>
-      <p className="text-xs font-medium text-muted">규칙 기반 1차 판단 · AI 비용 없음 · 규칙 판단</p>
+  const reportPane = (
+    <div className="pane rounded-[10px] border border-line bg-surface p-4">
+      <p className="text-[12px] font-medium leading-[18px] text-muted">규칙 기반 1차 판단 · AI 비용 없음 · 규칙 판단</p>
       {report.optionalAiUsed ? <p className="mt-1 text-xs">AI 보조 판단 — 사람 확인 전</p> : null}
-      <h1 className="mt-3 text-2xl font-semibold leading-snug tracking-tight">{headline(report)}</h1>
+      <h1 className="mt-3 text-[20px] font-semibold leading-7">{headline(report)}</h1>
       <p className="mt-2 text-sm text-muted">
         점수 {report.isNda.score} · 신뢰도 {report.isNda.confidence === "high" ? "높음" : report.isNda.confidence === "low" ? "낮음" : "보통"}
-        {report.contractTypeGuess.type && report.isNda.verdict !== "nda" ? ` · ${report.contractTypeGuess.label}` : ""}
       </p>
-
-      {report.decisiveSignals.length ? (
-        <ul className="mt-4 space-y-2 text-sm">
-          {report.decisiveSignals.map((signal) => (
-            <li key={signal.signal} className="rounded-xl border border-line bg-card px-3 py-2">
+      <p className="mt-3 text-sm">NDA 아님 신호: {report.decisiveSignals.length ? "" : "없음"}</p>
+      <ul className="mt-2 space-y-2">
+        {report.decisiveSignals.map((signal) => (
+          <li key={signal.signal}>
+            <button type="button" className={`w-full rounded-[6px] border px-3 py-2 text-left text-sm ${selectedId === signal.signal ? "border-ink" : "border-line"}`} onClick={() => focusMark(signal.signal)}>
               {signal.clause} {signal.heading} — {signal.cue} ({signal.penalty})
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm">결정적 반대 신호: 없음</p>
-      )}
-
-      <details className="mt-4 rounded-xl border border-line bg-card px-3 py-2 text-sm">
-        <summary>근거와 핵심 조항</summary>
-        <p className="mt-2">
-          찾은 조항: {report.coreClauses.items.filter((item) => item.found).map((item) => `${item.name}(${item.clause})`).join(" · ") || "없음"}
-        </p>
-        <p className="mt-1">
-          못 찾은 핵심 조항: {report.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(" · ") || "없음"}
-        </p>
-        <ul className="mt-2 space-y-1 text-xs text-muted">
-          {report.evidence.slice(0, 12).map((item, index) => (
-            <li key={`${item.kind}-${index}`}>
-              {item.clause ?? "제목"}: {item.quote}
-            </li>
-          ))}
-        </ul>
-      </details>
-
+            </button>
+          </li>
+        ))}
+      </ul>
       {showChoices ? (
         <div className="mt-5 space-y-3">
           <fieldset>
-            <legend className="text-sm font-medium">
-              방향 {report.estimatedRole.needsConfirm && !forceNda ? "· 우리 회사 방향을 확인해 주세요" : ""}
-            </legend>
+            <legend className="text-sm font-medium">방향 {report.estimatedRole.needsConfirm && !forceNda ? "· 우리 회사 방향을 확인해 주세요" : ""}</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
-                <label key={value} className={`rounded-xl border px-2 py-2 text-center text-sm ${role === value ? "border-accent bg-card" : "border-line"}`}>
+                <label key={value} className={`rounded-[6px] border px-2 py-2 text-center text-sm ${role === value ? "border-accent bg-bg" : "border-line"}`}>
                   <input type="radio" name="role" className="sr-only" checked={role === value} onChange={() => setRole(value)} />
                   {ROLE_LABEL[value]}
                 </label>
@@ -181,7 +167,7 @@ export default function ScreenView() {
             <legend className="text-sm font-medium">검토 목적</legend>
             <div className="mt-2 grid gap-2">
               {(Object.keys(PURPOSE_LABEL) as Purpose[]).map((value) => (
-                <label key={value} className={`rounded-xl border px-3 py-2 text-sm ${purpose === value ? "border-accent bg-card" : "border-line"}`}>
+                <label key={value} className={`rounded-[6px] border px-3 py-2 text-sm ${purpose === value ? "border-accent bg-bg" : "border-line"}`}>
                   <input type="radio" name="purpose" className="sr-only" checked={purpose === value} onChange={() => setPurpose(value)} />
                   {PURPOSE_LABEL[value]}
                 </label>
@@ -190,28 +176,24 @@ export default function ScreenView() {
           </fieldset>
         </div>
       ) : null}
-
       <div className="mt-5 space-y-2">
         {report.isNda.verdict === "nda" || forceNda || (ambiguous && accepted) ? (
-          <button type="button" disabled={busy} onClick={() => void startReview(false)} className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void startReview(false)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {busy ? "검토를 준비하는 중" : "AI 검토 시작"}
           </button>
         ) : null}
         {ambiguous && !accepted ? (
-          <button type="button" onClick={() => setAccepted(true)} className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white">
+          <button type="button" onClick={() => setAccepted(true)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white">
             NDA로 보고 진행
           </button>
         ) : null}
         {clauseOnly ? (
-          <button type="button" disabled={busy} onClick={() => void startReview(true)} className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void startReview(true)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {busy ? "검토를 준비하는 중" : "비밀유지 조항만 검토"}
           </button>
         ) : null}
         {notNda ? (
-          <Link
-            href="/"
-            className={`block px-4 py-3 text-center text-sm ${forceNda || clauseOnly ? "text-muted underline" : "rounded-xl bg-accent font-semibold text-white"}`}
-          >
+          <Link href="/" className={`block px-4 py-3 text-center text-sm ${forceNda || clauseOnly ? "text-muted underline" : "rounded-[10px] bg-accent font-semibold text-white"}`}>
             다른 문서 올리기
           </Link>
         ) : null}
@@ -222,9 +204,104 @@ export default function ScreenView() {
         ) : null}
       </div>
       {error ? <p className="mt-3 text-sm text-sig-red">{error}</p> : null}
-      {ambiguous && !accepted ? (
-        <p className="mt-3 text-sm">NDA로 보고 진행할까요? 여기서는 AI를 호출하지 않습니다.</p>
-      ) : null}
+      <details className="mt-4 text-sm">
+        <summary>근거와 핵심 조항 목록</summary>
+        <p className="mt-2">찾은 조항: {report.coreClauses.items.filter((item) => item.found).map((item) => `${item.name}(${item.clause})`).join(" · ") || "없음"}</p>
+        <p className="mt-1">못 찾은 핵심 조항: {report.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(" · ") || "없음"}</p>
+        <ul className="mt-2 space-y-1">
+          {report.evidence.map((item, index) => (
+            <li key={`${item.kind}-${index}`}>
+              <button type="button" className="text-left underline" onClick={() => focusMark(item.kind === "title" ? "title" : item.kind === "decisive" ? report.decisiveSignals.find((signal) => signal.cue === item.quote)?.signal ?? `e-${index}` : `core-${item.clause}`)}>
+                {item.clause ?? "제목"}: {item.quote}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+
+  return (
+    <Shell step={2} wide>
+      <div className="no-print mb-3 flex gap-2 md:hidden">
+        <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "source" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("source")}>원문</button>
+        <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "report" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("report")}>판단</button>
+      </div>
+      <div className="review-grid grid gap-4 md:grid-cols-2">
+        <div className={tab === "source" ? "block" : "hidden md:block"}>
+          <SourcePane
+            text={text}
+            marks={marks}
+            legend="screen"
+            selectedId={selectedId}
+            hoverId={hoverId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setTab("report");
+            }}
+            onHover={setHoverId}
+          />
+        </div>
+        <div className={tab === "report" ? "block" : "hidden md:block"}>{reportPane}</div>
+      </div>
     </Shell>
   );
+}
+
+function buildMarks(text: string, report: ScreenReport | null): SourceMark[] {
+  if (!text || !report) return [];
+  const chunks = chunkDocument(text);
+  const marks: SourceMark[] = [];
+  const title = report.evidence.find((item) => item.kind === "title");
+  if (title) {
+    const spot = locate(text, title.quote);
+    if (spot) {
+      const lineStart = text.lastIndexOf("\n", Math.max(0, spot.start - 1)) + 1;
+      marks.push({
+        id: "title",
+        start: lineStart,
+        end: spot.end,
+        quoteStart: spot.start,
+        quoteEnd: spot.end,
+        kind: "core",
+        label: "제목",
+        aria: "문서 제목, 핵심 조항 찾음",
+      });
+    }
+  }
+  for (const signal of report.decisiveSignals) {
+    const chunk = chunks.find((item) => item.number === signal.clause);
+    const spot = locate(text, signal.cue);
+    if (!chunk && !spot) continue;
+    const start = chunk?.start ?? spot?.start ?? 0;
+    const end = chunk?.end ?? spot?.end ?? start;
+    marks.push({
+      id: signal.signal,
+      start,
+      end,
+      quoteStart: spot?.start ?? null,
+      quoteEnd: spot?.end ?? null,
+      kind: "decisive",
+      label: "NDA 아님 신호",
+      aria: `${signal.clause} ${signal.heading}, NDA 아님 신호`,
+    });
+  }
+  for (const item of report.coreClauses.items) {
+    if (!item.found || !item.clause || !item.quote) continue;
+    if (marks.some((mark) => mark.kind === "decisive" && chunks.find((chunk) => chunk.number === item.clause && chunk.start === mark.start))) continue;
+    const chunk = chunks.find((entry) => entry.number === item.clause);
+    const spot = locate(text, item.quote);
+    if (!chunk && !spot) continue;
+    marks.push({
+      id: `core-${item.clause}`,
+      start: chunk?.start ?? spot?.start ?? 0,
+      end: chunk?.end ?? spot?.end ?? 0,
+      quoteStart: spot?.start ?? null,
+      quoteEnd: spot?.end ?? null,
+      kind: "core",
+      label: "핵심",
+      aria: `${item.clause} ${item.name}, 핵심 조항 찾음`,
+    });
+  }
+  return marks;
 }
