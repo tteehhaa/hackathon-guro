@@ -98,3 +98,50 @@ export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
     </svg>
   );
 }
+
+/** The NDA Brief otter, floating on its back with a checked brief. Same drawing as the share image. */
+export function OtterArt({ className = "h-24 w-36" }: { className?: string }) {
+  const BR = "#7a4e2f";
+  const BR2 = "#94633f";
+  const DARK = "#3a2414";
+  return (
+    <svg viewBox="80 160 820 410" className={className} aria-hidden="true">
+      <ellipse cx="460" cy="515" rx="370" ry="45" fill="#78b4ff" opacity=".28" />
+      <path d="M150 500 Q240 490 330 500 M560 505 Q670 495 780 505 M330 535 Q465 525 600 535" stroke="#5a96f5" strokeOpacity=".6" strokeWidth="7" fill="none" strokeLinecap="round" />
+      <polygon points="640,420 860,360 870,385 660,470" fill={BR} />
+      <ellipse cx="857" cy="372" rx="28" ry="23" fill={BR} />
+      <ellipse cx="475" cy="400" rx="245" ry="100" fill={BR} />
+      <ellipse cx="495" cy="405" rx="195" ry="75" fill="#c39066" />
+      <ellipse cx="680" cy="330" rx="40" ry="30" fill={BR} />
+      <ellipse cx="677" cy="305" rx="22" ry="15" fill={DARK} />
+      <ellipse cx="595" cy="312" rx="35" ry="28" fill={BR} />
+      <ellipse cx="592" cy="288" rx="22" ry="14" fill={DARK} />
+      <circle cx="150" cy="200" r="25" fill={BR2} />
+      <circle cx="152" cy="202" r="12.5" fill={DARK} />
+      <circle cx="330" cy="200" r="25" fill={BR2} />
+      <circle cx="330" cy="202" r="12.5" fill={DARK} />
+      <ellipse cx="245" cy="310" rx="125" ry="120" fill={BR2} />
+      <ellipse cx="247" cy="340" rx="88" ry="80" fill="#ecd2b4" />
+      <ellipse cx="200" cy="278" rx="15" ry="16.5" fill={DARK} />
+      <ellipse cx="295" cy="278" rx="15" ry="16.5" fill={DARK} />
+      <circle cx="198" cy="273" r="5" fill="#fff" />
+      <circle cx="293" cy="273" r="5" fill="#fff" />
+      <rect x="225" y="300" width="50" height="30" rx="14" fill={DARK} />
+      <path d="M250 330v15m0 0l-15 12-13-7m28-5l15 12 13-7" stroke={DARK} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <ellipse cx="182" cy="332" rx="17" ry="12" fill="#f09690" opacity=".45" />
+      <ellipse cx="318" cy="332" rx="17" ry="12" fill="#f09690" opacity=".45" />
+      <path d="M195 332l-55-6M195 345l-55 4M305 332l55-6M305 345l55 4" stroke="#5a3c28" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" />
+      <rect x="372" y="250" width="148" height="170" rx="14" fill="#fff" stroke="#c9d6f5" strokeWidth="3" />
+      <polygon points="480,250 520,290 480,290" fill="#cddbff" />
+      <rect x="398" y="318" width="82" height="14" rx="7" fill="#2459f5" />
+      <rect x="398" y="348" width="57" height="14" rx="7" fill="#a7bdfb" />
+      <circle cx="500" cy="398" r="30" fill="#0f1218" />
+      <path d="M484 398l12 12 20-22" stroke="#fff" strokeWidth="7" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <ellipse cx="372" cy="375" rx="27" ry="25" fill={BR2} />
+      <ellipse cx="525" cy="357" rx="30" ry="27" fill={BR2} />
+      <circle cx="357" cy="367" r="5" fill={DARK} />
+      <circle cx="371" cy="361" r="5" fill={DARK} />
+      <circle cx="385" cy="367" r="5" fill={DARK} />
+    </svg>
+  );
+}

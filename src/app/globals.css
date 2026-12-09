@@ -348,3 +348,40 @@ button:active {
   transform: translateY(-2px);
   box-shadow: 0 8px 22px rgba(36, 89, 245, 0.16);
 }
+
+/* Loading screen: the otter swims around the page. */
+.otter-wander {
+  position: absolute;
+  width: 170px;
+  animation: otter-path 18s linear infinite;
+}
+.otter-wander > .otter-face {
+  animation: otter-turn 18s step-end infinite;
+}
+.otter-wander .otter-bob {
+  animation: otter-bob 1.6s ease-in-out infinite alternate;
+}
+@keyframes otter-path {
+  0% { left: 82vw; top: 76vh; }
+  25% { left: 2vw; top: 77vh; }
+  40% { left: 3vw; top: 2vh; }
+  75% { left: 84vw; top: 1vh; }
+  100% { left: 82vw; top: 76vh; }
+}
+@keyframes otter-turn {
+  0% { transform: scaleX(1); }
+  25% { transform: scaleX(-1); }
+  100% { transform: scaleX(1); }
+}
+@keyframes otter-bob {
+  from { transform: translateY(-5px) rotate(-3deg); }
+  to { transform: translateY(5px) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otter-wander,
+  .otter-wander > .otter-face,
+  .otter-wander .otter-bob {
+    animation: none;
+  }
+  .otter-wander { left: 3vw; top: 76vh; }
+}
