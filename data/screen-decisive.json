@@ -1,0 +1,73 @@
+{
+  "version": "r1",
+  "hardRuleMin": 2,
+  "types": [
+    {
+      "type": "sale",
+      "label": "매매계약으로 보여요",
+      "signals": [
+        { "id": "price", "penalty": -20, "heading": ["price", "purchase price", "unit price", "대금", "단가"], "phrases": [] },
+        { "id": "quantity", "penalty": -20, "heading": ["quantity", "수량"], "phrases": ["quantity of"] },
+        { "id": "payment_schedule", "penalty": -20, "heading": ["payment term", "payment schedule", "지급 일정", "대금 결제"], "phrases": ["letter of credit", "t/t"] },
+        { "id": "delivery", "penalty": -15, "heading": ["delivery", "인도", "납품"], "phrases": ["shall deliver the goods", "delivery date"] },
+        { "id": "incoterms", "penalty": -15, "heading": [], "phrases": ["incoterms", "fob", "cif", "exw", "ddp", "인코텀즈"] },
+        { "id": "inspection", "penalty": -15, "heading": ["inspection", "검수"], "phrases": ["acceptance test"] },
+        { "id": "warranty", "penalty": -15, "heading": ["warranty", "하자담보", "품질보증"], "phrases": ["warrants that the goods", "warrants that the"] }
+      ]
+    },
+    {
+      "type": "service",
+      "label": "용역계약으로 보여요",
+      "signals": [
+        { "id": "scope_of_services", "penalty": -15, "heading": ["scope of service", "scope of work", "statement of work", "용역 범위", "업무 범위"], "phrases": [] },
+        { "id": "fees", "penalty": -20, "heading": ["fee", "service fee", "용역 대가", "수수료"], "phrases": ["shall pay the fee", "service fee"] },
+        { "id": "milestones", "penalty": -15, "heading": ["milestone"], "phrases": ["milestone", "단계별 일정"] },
+        { "id": "liquidated_damages", "penalty": -15, "heading": [], "phrases": ["liquidated damages", "late delivery penalty", "지체상금"] },
+        { "id": "work_product", "penalty": -15, "heading": [], "phrases": ["work product", "deliverables shall belong", "deliverables shall vest", "산출물", "결과물의 귀속"] }
+      ]
+    },
+    {
+      "type": "employment",
+      "label": "고용계약으로 보여요",
+      "signals": [
+        { "id": "salary", "penalty": -15, "heading": ["salary", "compensation", "급여", "임금"], "phrases": ["base salary"] },
+        { "id": "working_hours", "penalty": -15, "heading": [], "phrases": ["working hours", "근무시간", "근로시간"] },
+        { "id": "leave", "penalty": -15, "heading": [], "phrases": ["annual leave", "paid leave", "연차휴가"] }
+      ]
+    },
+    {
+      "type": "investment",
+      "label": "투자계약으로 보여요",
+      "signals": [
+        { "id": "investment_amount", "penalty": -15, "heading": [], "phrases": ["investment amount", "투자금"] },
+        { "id": "shares", "penalty": -15, "heading": [], "phrases": ["number of shares", "price per share", "subscription price", "주식 수", "1주당"] },
+        { "id": "conditions_precedent", "penalty": -15, "heading": ["conditions precedent", "선행조건"], "phrases": ["closing conditions"] }
+      ]
+    },
+    {
+      "type": "lease",
+      "label": "임대차계약으로 보여요",
+      "signals": [
+        { "id": "rent", "penalty": -15, "heading": ["rent", "임대료", "차임"], "phrases": ["monthly rent"] },
+        { "id": "security_deposit", "penalty": -15, "heading": [], "phrases": ["security deposit", "보증금"] },
+        { "id": "lease_term", "penalty": -15, "heading": ["lease term", "임대차 기간"], "phrases": [] }
+      ]
+    },
+    {
+      "type": "license",
+      "label": "라이선스계약으로 보여요",
+      "signals": [
+        { "id": "royalty", "penalty": -15, "heading": [], "phrases": ["royalty", "royalties", "로열티", "실시료"] }
+      ]
+    },
+    {
+      "type": "loan",
+      "label": "대출계약으로 보여요",
+      "signals": [
+        { "id": "principal", "penalty": -15, "heading": [], "phrases": ["principal amount", "원금"] },
+        { "id": "interest", "penalty": -15, "heading": [], "phrases": ["interest rate", "이자율", "금리"] },
+        { "id": "repayment", "penalty": -15, "heading": ["repayment", "상환"], "phrases": ["shall repay"] }
+      ]
+    }
+  ]
+}

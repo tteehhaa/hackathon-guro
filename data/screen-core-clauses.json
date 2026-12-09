@@ -1,0 +1,82 @@
+{
+  "version": "r1",
+  "clauses": [
+    {
+      "id": "C1",
+      "name": "정의",
+      "score": 10,
+      "heading": ["definition"],
+      "phrases": ["confidential information\" means", "confidential information\" shall mean", "비밀정보란", "비밀정보\"라 함은", "비밀정보”라 함은"]
+    },
+    {
+      "id": "C2",
+      "name": "비밀유지 의무",
+      "score": 10,
+      "heading": [],
+      "phrases": ["shall not disclose", "shall keep", "hold in confidence", "누설하지", "비밀로 유지", "제3자에게 공개하지"]
+    },
+    {
+      "id": "C3",
+      "name": "목적 제한",
+      "score": 6,
+      "heading": [],
+      "phrases": ["solely for the purpose", "only for the purpose", "permitted purpose", "목적 범위 내에서만", "목적 외 사용"]
+    },
+    {
+      "id": "C4",
+      "name": "예외",
+      "score": 6,
+      "heading": ["exclusion", "예외"],
+      "phrases": ["does not include", "publicly available", "independently developed", "포함되지 아니한다", "공지의 정보"]
+    },
+    {
+      "id": "C5",
+      "name": "강제 공개",
+      "score": 4,
+      "heading": [],
+      "phrases": ["required by law", "court order", "compelled to disclose", "법령에 의하여", "법원의 명령"]
+    },
+    {
+      "id": "C6",
+      "name": "반환·파기",
+      "score": 4,
+      "heading": [],
+      "phrases": ["return or destroy", "certify destruction", "반환 또는 파기", "파기한다", "폐기한다"]
+    },
+    {
+      "id": "C7",
+      "name": "기간·존속",
+      "score": 4,
+      "heading": [],
+      "phrases": ["shall survive", "remain in effect", "for a period of", "유효기간", "존속한다"]
+    },
+    {
+      "id": "C8",
+      "name": "권리 비부여",
+      "score": 4,
+      "heading": ["no license"],
+      "phrases": ["no license", "grants a license", "권리를 부여하지", "라이선스를 허여하지"]
+    },
+    {
+      "id": "C9",
+      "name": "무보증",
+      "score": 3,
+      "heading": [],
+      "phrases": ["as is", "no warranty", "without warranty", "보증하지 아니한다", "있는 그대로"]
+    },
+    {
+      "id": "C10",
+      "name": "구제",
+      "score": 4,
+      "heading": [],
+      "phrases": ["injunctive relief", "specific performance", "irreparable harm", "금지명령", "가처분", "회복할 수 없는 손해"]
+    },
+    {
+      "id": "C11",
+      "name": "준거법·관할",
+      "score": 3,
+      "heading": [],
+      "phrases": ["governed by the laws of", "exclusive jurisdiction", "준거법", "관할 법원"]
+    }
+  ]
+}

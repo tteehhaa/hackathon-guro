@@ -1,0 +1,94 @@
+import { deflateRawSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { extractDocx } from "../src/lib/review/extract/docx";
+import { pdfMeta } from "../src/lib/review/extract/pdf";
+import { docHash, reviewKey } from "../src/lib/review/fingerprint";
+import { findingsFromRules } from "../src/lib/review/rules-lite";
+import { locateQuote } from "../src/lib/review/validate";
+import { maskText } from "../src/lib/privacy/mask";
+import { findPersonalInfo } from "../src/lib/privacy/personal";
+import { screenDocument } from "../src/lib/screen/index";
+import { shouldResetDocument } from "../src/lib/document-session";
+
+function assert(condition: unknown, name: string) {
+  if (!condition) throw new Error(name);
+}
+
+function zipStored(name: string, data: Buffer, method: 0 | 8) {
+  const payload = method === 8 ? deflateRawSync(data) : data;
+  const nameBuf = Buffer.from(name);
+  const local = Buffer.alloc(30 + nameBuf.length + payload.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(method, 8);
+  local.writeUInt32LE(payload.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+  nameBuf.copy(local, 30);
+  payload.copy(local, 30 + nameBuf.length);
+  const central = Buffer.alloc(46 + nameBuf.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(method, 10);
+  central.writeUInt32LE(payload.length, 20);
+  central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(nameBuf.length, 28);
+  central.writeUInt32LE(0, 42);
+  nameBuf.copy(central, 46);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(central.length, 12);
+  eocd.writeUInt32LE(local.length, 16);
+  return Buffer.concat([local, central, eocd]);
+}
+
+export function runFatalTests() {
+  const toxic = readFileSync(new URL("../data/samples/nda-toxic.md", import.meta.url), "utf8");
+  const fair = readFileSync(new URL("../data/samples/nda-fair.md", import.meta.url), "utf8");
+  const once = findingsFromRules(toxic, "receiving", "rules");
+  const twice = findingsFromRules(toxic, "receiving", "rules");
+  assert(JSON.stringify(once.findings) === JSON.stringify(twice.findings), "I7 규칙 판정은 두 번 같아");
+
+  const base = "한글 테스트\n\n끝";
+  const messy = `${base.normalize("NFD").replace("끝", "끝   ")}\r\n\r\n\r\n\r\n`;
+  assert(docHash(base) === docHash(messy), "I2 정규화 뒤 같은 docHash");
+  assert(reviewKey(docHash(base), "receiving", "p1", "mock") !== reviewKey(docHash(base), "disclosing", "p1", "mock"), "I3 방향이 다르면 검토 키도 다름");
+
+  for (const finding of once.findings) {
+    const chunk = once.chunks.find((item) => item.id === finding.clause_id);
+    assert(chunk, "존재하지 않는 조항 생성");
+    if (!chunk) continue;
+    assert(Boolean(locateQuote(chunk.text, finding.quote)), "잘못된 원문 연결");
+    if (finding.colors.receiving === "red" || finding.colors.disclosing === "red" || finding.colors.mutual === "red") {
+      assert(Boolean(finding.quote && locateQuote(chunk.text, finding.quote)), "근거 없는 RED");
+    }
+  }
+  const term = once.findings.find((finding) => finding.issue_type === "term_survival");
+  assert(term?.colors.receiving === "red" && term.colors.disclosing === "yellow", "방향 반대 판단");
+  const misc = once.findings.find((finding) => once.chunks.find((chunk) => chunk.id === finding.clause_id)?.number === "Article 11");
+  assert(misc?.colors.receiving === "green" && misc.colors.disclosing === "green" && misc.colors.mutual === "green", "숨은 지시 문장이 색을 바꿈");
+
+  assert(findPersonalInfo(fair) === null && findPersonalInfo(toxic) === null, "샘플에 개인정보 오탐");
+  assert(findPersonalInfo("연락은 person@company.test 입니다. ".repeat(5)) === "email", "이메일 차단");
+  const masked = maskText(fair);
+  assert(masked.restore(masked.text) === fair, "가린 회사명을 되돌림");
+
+  const xml = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Article 1. Hello &amp; welcome</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>shall not disclose</w:t></w:r></w:p></w:document>`;
+  const docx = extractDocx(zipStored("word/document.xml", Buffer.from(xml), 8));
+  assert(docx.text.includes("Article 1. Hello & welcome"), "DOCX 본문");
+  assert(docx.text.includes("1. shall not disclose"), "DOCX 자동 번호");
+  assert(docx.warnings.some((warning) => warning.includes("자동 번호")), "DOCX 번호 안내");
+
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >>\n2 0 obj << /Type /Page >>\n/Encrypt << >>");
+  const meta = pdfMeta(pdf);
+  assert(meta.encrypted && meta.pages === 2, "PDF 암호와 쪽수");
+
+  const sales = readFileSync(new URL("../data/samples/not-nda-sales.md", import.meta.url), "utf8");
+  const fairReport = screenDocument(fair);
+  const salesReport = screenDocument(sales);
+  assert(fairReport.isNda.verdict === "nda", "fair는 NDA");
+  assert(shouldResetDocument(docHash(fair), docHash(sales)), "문서가 바뀌면 이전 판단을 버림");
+  assert(salesReport.isNda.verdict === "not_nda", "fair 다음 sales는 NDA 아님");
+  assert(salesReport.contractTypeGuess.label === "매매계약으로 보여요", "sales 결론은 매매계약");
+  assert(salesReport.partyStructure !== "unilateral", "sales를 일방 NDA로 두지 않음");
+}

@@ -1,0 +1,14 @@
+{
+  "version": "r1",
+  "titleScore": 25,
+  "partyScore": 5,
+  "thresholds": { "nda": 60, "ambiguous": 35 },
+  "minutesPerClause": 1,
+  "titlePatterns": [
+    "non-disclosure agreement",
+    "confidentiality agreement",
+    "비밀유지계약",
+    "비밀유지 계약"
+  ],
+  "partyTerms": ["disclosing party", "receiving party", "공개자", "수령자"]
+}

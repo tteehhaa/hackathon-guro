@@ -1,0 +1,7 @@
+{
+  "version": "r1",
+  "exampleMarkers": ["such as", "including but not limited to", "for example", "예를 들어"],
+  "definitionCoreId": "C1",
+  "confidentialityCoreIds": ["C1", "C2", "C3", "C4", "C5", "C6"],
+  "notDecisivePhrases": ["no license", "no warranty", "without warranty"]
+}
