@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readDraftFor, readPrefs, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
 import { normalizeText } from "@/lib/review/normalize";
 import { chunkDocument } from "@/lib/review/chunk";
 import { PURPOSE_LABEL, ROLE_LABEL, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell } from "./shell";
 import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
+import { ReviewLoading } from "./review-loading";
+import { CLIENT_REVIEW_TIMEOUT_MS } from "@/lib/review/budget";
 
 const MISSING_SHORT: Record<string, string> = {
   definition: "정의",
@@ -48,6 +50,8 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [tab, setTab] = useState<"source" | "report">("report");
+  const reviewAbort = useRef<AbortController | null>(null);
+  const cancelRequested = useRef(false);
 
   useEffect(() => {
     if (!draft?.text) return;
@@ -78,8 +82,18 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   const text = useMemo(() => (draft?.text ? normalizeText(draft.text) : ""), [draft]);
   const marks = useMemo(() => buildMarks(text, report), [text, report]);
 
+  function cancelReview() {
+    cancelRequested.current = true;
+    reviewAbort.current?.abort();
+    setBusy(false);
+  }
+
   async function startReview(confidentialityOnly: boolean) {
     if (!draft || busy) return;
+    const controller = new AbortController();
+    reviewAbort.current = controller;
+    cancelRequested.current = false;
+    const timer = window.setTimeout(() => controller.abort(), CLIENT_REVIEW_TIMEOUT_MS);
     setBusy(true);
     setError("");
     savePrefs({ role, purpose });
@@ -87,19 +101,29 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       const response = await fetch("/api/review", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ text: draft.text, role, purpose, sampleId: draft.sampleId, confidentialityOnly }),
       });
-      const body = (await response.json()) as ReviewBody & { error?: { message: string } };
-      if (!response.ok || !body.findings) {
-        setError(body.error?.message ?? "검토를 시작하지 못했어요.");
+      const raw = await response.text();
+      let body: (ReviewBody & { error?: { message: string; code?: string } }) | null = null;
+      try {
+        body = JSON.parse(raw) as ReviewBody & { error?: { message: string; code?: string } };
+      } catch {
+        setError("응답을 읽지 못했어요.");
+        return;
+      }
+      if (!response.ok || !body?.findings) {
+        setError(body?.error?.message ?? "검토를 시작하지 못했어요.");
         return;
       }
       saveCurrent(body);
-      const doc = typeof window === "undefined" ? "" : sessionStorage.getItem("nda-signal:active") ?? "";
+      const doc = sessionStorage.getItem("nda-signal:active") ?? "";
       router.push(doc ? `/review?doc=${doc}` : "/review");
     } catch {
-      setError("검토를 시작하지 못했어요. 다시 시도해 주세요.");
+      if (!cancelRequested.current) setError("검토가 시간 안에 끝나지 않았어요. 다시 시도해 주세요.");
     } finally {
+      window.clearTimeout(timer);
+      reviewAbort.current = null;
       setBusy(false);
     }
   }
@@ -115,6 +139,15 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       <Shell step={2} wide>
         <p className="text-sm text-muted">올릴 글이 없어요.</p>
         <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
+      </Shell>
+    );
+  }
+
+  if (busy && draft?.text) {
+    return (
+      <Shell step={2} wide>
+        <ReviewLoading text={draft.text} onCancel={cancelReview} />
+        {error ? <p className="mt-3 text-sm text-sig-red">{error}</p> : null}
       </Shell>
     );
   }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readScreenFor, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
+import { CLIENT_REVIEW_TIMEOUT_MS } from "@/lib/review/budget";
 import { normalizeText } from "@/lib/review/normalize";
 import { decodeShare, encodeShare, shareFromReview, type SharePayload } from "@/lib/share";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
@@ -16,7 +17,7 @@ const TONE: Record<Color, string> = {
   review: "border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
 };
 
-const SHORT: Record<Color, string> = { red: "빨강", yellow: "노랑", green: "초록", review: "회색" };
+const SHORT: Record<Color, string> = { red: "고위험", yellow: "주의", green: "양호", review: "판단 보류" };
 
 function recolor(body: ReviewBody, role: Role): ReviewBody {
   return {
@@ -34,10 +35,10 @@ function keyFor(key: string, role: Role) {
 }
 
 function leadLine(summary: ReviewBody["summary"]) {
-  if (summary.red > 0) return `빨강 ${summary.red}개 — 서명 전 꼭 확인`;
-  if (summary.yellow > 0) return `노랑 ${summary.yellow}개 — 확인 권장`;
-  if (summary.review > 0) return `회색 ${summary.review}개 — 추가 확인 필요`;
-  return `초록 ${summary.green}개 — 특별한 문제 없음`;
+  if (summary.red > 0) return `고위험 ${summary.red}건 — 서명 전 확인 필요`;
+  if (summary.yellow > 0) return `주의 ${summary.yellow}건 — 확인 권장`;
+  if (summary.review > 0) return `판단 보류 ${summary.review}건 — 추가 확인 필요`;
+  return `양호 ${summary.green}건 — 특별한 문제 없음`;
 }
 
 export default function ReviewView({ docId = "" }: { docId?: string }) {
@@ -64,7 +65,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     const last = readLast();
     if (!current || !last || last.h === current.docHash.slice(0, 8)) return "";
     const delta = current.summary.red - last.summary.red;
-    return `지난번보다 빨강 ${delta > 0 ? "+" : ""}${delta}`;
+    return `지난번보다 고위험 ${delta > 0 ? "+" : ""}${delta}`;
   });
   const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraftFor(docId)?.text ?? "")));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -128,6 +129,22 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     if (next) choose(String(next.clause_id), "card");
   }, [choose, findings, selectedId]);
 
+  const showHighRisk = useCallback(() => {
+    setFilter("red");
+    setTab("signals");
+    const reds = findings.filter((finding) => finding.color === "red");
+    if (!reds.length) return;
+    const index = reds.findIndex((finding) => String(finding.clause_id) === selectedId);
+    const next = reds[index < 0 ? 0 : (index + 1) % reds.length];
+    if (!next) return;
+    const id = String(next.clause_id);
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      scrollToId(`card-${id}`);
+      scrollToId(`src-clause-${id}`);
+    });
+  }, [findings, selectedId]);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName;
@@ -158,12 +175,15 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       return;
     }
     if (!draft?.text) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), CLIENT_REVIEW_TIMEOUT_MS);
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/review", {
         method: "POST",
         headers: { "content-type": "application/json", "Idempotency-Key": keyFor(body.reviewKey, role) },
+        signal: controller.signal,
         body: JSON.stringify({
           text: draft.text,
           role,
@@ -184,6 +204,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     } catch {
       setMessage("설명을 다시 가져오지 못했어요.");
     } finally {
+      window.clearTimeout(timer);
       setBusy(false);
     }
   }
@@ -239,12 +260,22 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       <div className="no-print flex flex-wrap items-center gap-2">
         <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>전체</FilterChip>
         {(["red", "yellow", "green", "review"] as Color[]).map((color) => (
-          <FilterChip key={color} active={filter === color} onClick={() => setFilter(filter === color ? "all" : color)}>
+          <FilterChip
+            key={color}
+            active={filter === color}
+            onClick={() => {
+              if (color === "red") {
+                showHighRisk();
+                return;
+              }
+              setFilter(filter === color ? "all" : color);
+            }}
+          >
             {SHORT[color]} {body.summary[color]}
           </FilterChip>
         ))}
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 빨강</button>
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 빨강</button>
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 고위험</button>
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 고위험</button>
       </div>
       {visible.map((finding) => {
         const id = String(finding.clause_id);
@@ -261,7 +292,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           >
             <button type="button" className="w-full text-left" onClick={() => choose(id, "card")}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <SignalMark color={finding.color} label={COLOR_LABEL[finding.color]} />
+                <SignalMark color={finding.color} label={SHORT[finding.color]} />
                 <span className="text-[12px] text-muted">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}{confirmed[id] ? " · 확인" : ""}</span>
               </div>
               <h2 className="mt-1 text-[16px] font-semibold leading-6">
@@ -318,10 +349,12 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           <p className="text-sm">확인 {done}/{findings.length}</p>
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          <SignalMark color="red" label={`빨강 ${body.summary.red}`} />
-          <SignalMark color="yellow" label={`노랑 ${body.summary.yellow}`} />
-          <SignalMark color="green" label={`초록 ${body.summary.green}`} />
-          <SignalMark color="review" label={`회색 ${body.summary.review}`} />
+          <button type="button" className="inline-flex" onClick={showHighRisk}>
+            <SignalMark color="red" label={`고위험 ${body.summary.red}`} />
+          </button>
+          <SignalMark color="yellow" label={`주의 ${body.summary.yellow}`} />
+          <SignalMark color="green" label={`양호 ${body.summary.green}`} />
+          <SignalMark color="review" label={`판단 보류 ${body.summary.review}`} />
         </p>
         <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-sm">
           {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
@@ -337,11 +370,13 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           </label>
           <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
           <span className="rounded-full border border-line px-2 py-0.5 text-[12px]">{body.modeLabel}</span>
+          {body.mode === "fallback" ? <span className="text-sm">규칙 판정으로 대신 보여 드렸어요.</span> : null}
+          {body.errorCode ? <span className="text-[11px] text-muted">코드 {body.errorCode}</span> : null}
         </div>
         {body.confidentialityOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
         {compare ? <p className="mt-1 text-sm text-muted">지난번 NDA와 비교: {compare}</p> : null}
         {busy ? <p className="mt-1 text-xs text-muted">방향을 바꿔 설명을 다시 작성하는 중</p> : null}
-        <p className="mt-1 text-[12px] text-muted">회색 = 원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항. 사람이 직접 확인합니다.</p>
+        <p className="mt-1 text-[12px] text-muted">판단 보류 = 원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항. 사람이 직접 확인합니다.</p>
       </div>
       <div className="no-print mb-3 flex gap-2 md:hidden">
         <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "source" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("source")}>원문</button>
@@ -467,10 +502,10 @@ function ShareView({ payload }: { payload: SharePayload }) {
       <p className="text-xs text-muted">공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
       <h1 className="mt-2 text-[24px] font-semibold leading-8">{leadLine(payload.summary)}</h1>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">
-        <SignalMark color="red" label={`빨강 ${payload.summary.red}`} />
-        <SignalMark color="yellow" label={`노랑 ${payload.summary.yellow}`} />
-        <SignalMark color="green" label={`초록 ${payload.summary.green}`} />
-        <SignalMark color="review" label={`회색 ${payload.summary.review}`} />
+        <SignalMark color="red" label={`고위험 ${payload.summary.red}`} />
+        <SignalMark color="yellow" label={`주의 ${payload.summary.yellow}`} />
+        <SignalMark color="green" label={`양호 ${payload.summary.green}`} />
+        <SignalMark color="review" label={`판단 보류 ${payload.summary.review}`} />
       </p>
       <ul className="mt-4 space-y-2">
         {payload.top.map((item) => (

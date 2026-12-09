@@ -171,10 +171,10 @@ function ClauseBlock({
 function SignalLegend() {
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-solid border-[var(--sig-red-line)]" /> 빨강 서명 전 꼭 확인</li>
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-double border-[var(--sig-yellow-line)]" /> 노랑 확인 권장</li>
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-2 border-solid border-[var(--sig-green-line)]" /> 초록 특별한 문제 없음</li>
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-dotted border-[var(--sig-grey-line)]" /> 회색 추가 확인 필요</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-solid border-[var(--sig-red-line)]" /> 고위험</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-double border-[var(--sig-yellow-line)]" /> 주의</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-2 border-solid border-[var(--sig-green-line)]" /> 양호</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-dotted border-[var(--sig-grey-line)]" /> 판단 보류</li>
     </ul>
   );
 }
