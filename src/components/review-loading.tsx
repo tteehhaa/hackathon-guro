@@ -28,7 +28,7 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
       window.setTimeout(() => setStep(3), 12000),
     ];
     const clock = window.setInterval(() => setSeconds((value) => value + 1), 1000);
-    const rotate = window.setInterval(() => setSlide((value) => (value + 1) % slides.length), 5000);
+    const rotate = window.setInterval(() => setSlide((value) => (value + 1) % slides.length), 6000);
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
       window.clearInterval(clock);
@@ -66,9 +66,9 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
         </div>
       </div>
       {current ? (
-        <article className="tip-fade mt-5 rounded-[10px] border border-line bg-surface p-4" key={`${current.label}-${current.text}`}>
+        <article className="tip-fade mt-5 min-w-0 max-w-full rounded-[10px] border border-line bg-surface p-4" key={`${current.label}-${current.text}`}>
           <p className="text-[12px] font-medium text-muted">{current.label}</p>
-          <p className="mt-1 text-sm leading-[22px]">{current.text}</p>
+          <p className="mt-1 min-w-0 text-sm leading-6 break-words">{current.text}</p>
           <div className="mt-3 flex gap-1.5" aria-hidden="true">
             {slides.map((item, index) => (
               <span key={`${item.label}-${item.text}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? "bg-ink" : "bg-line"}`} />

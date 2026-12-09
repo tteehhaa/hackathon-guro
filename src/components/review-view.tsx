@@ -129,6 +129,22 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     if (next) choose(String(next.clause_id), "card");
   }, [choose, findings, selectedId]);
 
+  const showHighRisk = useCallback(() => {
+    setFilter("red");
+    setTab("signals");
+    const reds = findings.filter((finding) => finding.color === "red");
+    if (!reds.length) return;
+    const index = reds.findIndex((finding) => String(finding.clause_id) === selectedId);
+    const next = reds[index < 0 ? 0 : (index + 1) % reds.length];
+    if (!next) return;
+    const id = String(next.clause_id);
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      scrollToId(`card-${id}`);
+      scrollToId(`src-clause-${id}`);
+    });
+  }, [findings, selectedId]);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName;
@@ -244,7 +260,17 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       <div className="no-print flex flex-wrap items-center gap-2">
         <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>전체</FilterChip>
         {(["red", "yellow", "green", "review"] as Color[]).map((color) => (
-          <FilterChip key={color} active={filter === color} onClick={() => setFilter(filter === color ? "all" : color)}>
+          <FilterChip
+            key={color}
+            active={filter === color}
+            onClick={() => {
+              if (color === "red") {
+                showHighRisk();
+                return;
+              }
+              setFilter(filter === color ? "all" : color);
+            }}
+          >
             {SHORT[color]} {body.summary[color]}
           </FilterChip>
         ))}
@@ -266,7 +292,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           >
             <button type="button" className="w-full text-left" onClick={() => choose(id, "card")}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <SignalMark color={finding.color} label={COLOR_LABEL[finding.color]} />
+                <SignalMark color={finding.color} label={SHORT[finding.color]} />
                 <span className="text-[12px] text-muted">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}{confirmed[id] ? " · 확인" : ""}</span>
               </div>
               <h2 className="mt-1 text-[16px] font-semibold leading-6">
@@ -323,7 +349,9 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           <p className="text-sm">확인 {done}/{findings.length}</p>
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          <SignalMark color="red" label={`고위험 ${body.summary.red}`} />
+          <button type="button" className="inline-flex" onClick={showHighRisk}>
+            <SignalMark color="red" label={`고위험 ${body.summary.red}`} />
+          </button>
           <SignalMark color="yellow" label={`주의 ${body.summary.yellow}`} />
           <SignalMark color="green" label={`양호 ${body.summary.green}`} />
           <SignalMark color="review" label={`판단 보류 ${body.summary.review}`} />
