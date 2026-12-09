@@ -268,7 +268,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     );
   }
 
-  const p0 = analysis ? analysis.negotiation_plan.filter((item) => item.priority === "P0").length : 0;
+  const p0 = analysis ? analysis.clauses.filter((c) => c.negotiation_tier === "MUST_FIX").length : 0;
   const done = findings.filter((finding) => confirmed[String(finding.clause_id)]).length;
   const structure = screen?.partyStructure === "mutual" ? "쌍방" : screen?.partyStructure === "unilateral" ? "일방" : "";
   const core = screen ? `핵심 조항 ${screen.coreClauses.found}/${screen.coreClauses.total}` : "";
@@ -333,7 +333,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
                     </ul>
                   </>
                 ) : null}
-                {detail ? <ClauseDetail c={detail} /> : null}
+                {detail ? <ClauseDetail c={detail} role={body.role} /> : null}
                 {shown.suggestion && !hasTiers ? (
                   <>
                     <p className="text-[12px] font-medium">수정 예시</p>
@@ -385,7 +385,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
               <h1 className="mt-1 flex items-baseline gap-2 font-semibold">
                 {p0 > 0 ? (
                   <>
-                    <span className="text-[18px]">서명 전 해결</span>
+                    <span className="text-[18px]">서명 전 수정</span>
                     <span className="text-[44px] leading-none text-[var(--sig-red)]">{p0}</span>
                     <span className="text-[18px]">건</span>
                   </>

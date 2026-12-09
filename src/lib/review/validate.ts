@@ -2,7 +2,7 @@ import { bannedWordList } from "../data";
 import type { Chunk } from "./chunk";
 import { CHECK_LIMIT, checkList, levelFields } from "./level";
 import { ruleForChunk } from "./rules-lite";
-import type { Color, Finding, Role } from "../types";
+import type { Color, CommercialDimension, Finding, FindingDetail, LegalVerification, NegotiationTier, PartySide, RevisionOption, Role } from "../types";
 
 const COLORS = new Set<Color>(["red", "yellow", "green", "review"]);
 const ROLES: Role[] = ["disclosing", "receiving", "mutual"];
@@ -76,6 +76,113 @@ function scrub(text: string) {
     }
   }
   return { text: next, hit };
+}
+
+
+/* ---------------- structured detail (p3) ---------------- */
+
+const DIMENSIONS = new Set<CommercialDimension>(["operations", "cost", "security", "business", "dispute", "leverage"]);
+const TIERS = new Set<NegotiationTier>(["MUST_FIX", "SHOULD_NEGOTIATE", "ACCEPTABLE"]);
+/** Names a specific statute, article, section or case. The model cannot verify these, so they are flagged, never shown as checked. */
+const CITATION = /제\s*\d+\s*조|\b(?:section|sec\.|article|art\.)\s*\d+|§\s*\d+|\b\w+\s+v\.?\s+\w+|\b(?:act|code|statute|regulation)\s+(?:of\s+)?\d{2,4}|대법원|판결|판례|\d{2,4}\s*[다나가]\s*\d+|U\.S\.C|C\.F\.R/i;
+
+function texts(value: unknown, restore: (v: string) => string, max = 6, len = 200): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => scrub(restore(item)).text.replace(/\s+/g, " ").replace(/!/g, "").trim().slice(0, len))
+    .filter(Boolean)
+    .slice(0, max);
+}
+
+function line(value: unknown, restore: (v: string) => string, len = 300): string {
+  return typeof value === "string" ? scrub(restore(value)).text.replace(/\s+/g, " ").replace(/!/g, "").trim().slice(0, len) : "";
+}
+
+function side(value: unknown, restore: (v: string) => string): PartySide {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return { favorable: texts(row.favorable, restore), unfavorable: texts(row.unfavorable, restore) };
+}
+
+function option(value: unknown, restore: (v: string) => string): RevisionOption | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const out = { text_en: line(row.text_en, restore, 600), purpose: line(row.purpose, restore), effect: line(row.effect, restore), rejection_reason: line(row.rejection_reason, restore) };
+  return out.text_en && out.purpose ? out : null;
+}
+
+export function legalVerification(text: string): LegalVerification {
+  return CITATION.test(text) ? "CHECK_REQUIRED" : "GENERAL_PRINCIPLE";
+}
+
+/**
+ * Validates the model's structured detail for one clause.
+ * Quotes must exist in the clause; with none found the judgement is held (HOLD) and no revision or priority is kept.
+ */
+export function validateDetail(
+  raw: unknown,
+  chunk: Chunk,
+  restore: (value: string) => string,
+  role: Role,
+  injected: boolean,
+): FindingDetail | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const row = raw as Record<string, unknown>;
+  const pa = row.party_assessments && typeof row.party_assessments === "object" ? (row.party_assessments as Record<string, unknown>) : {};
+  const refs: FindingDetail["source_references"] = [];
+  for (const quote of texts(row.source_references, restore, 6, 160)) {
+    const at = locateQuote(chunk.text, quote);
+    if (at) refs.push({ quote: chunk.text.slice(at.start, at.end), start: chunk.start + at.start, end: chunk.start + at.end });
+  }
+  let status: FindingDetail["judgment_status"] = row.judgment_status === "CONFIRMED" || row.judgment_status === "PARTIAL" || row.judgment_status === "HOLD" ? row.judgment_status : "PARTIAL";
+  let reason = line(row.status_reason, restore) || null;
+  if (refs.length === 0 && status !== "HOLD") {
+    status = "HOLD";
+    reason = "판단 근거가 된 원문 문구를 문서에서 찾지 못했습니다.";
+  }
+  if (injected) {
+    status = "HOLD";
+    reason = "조항 안에 검토 지시문이 있어 계약 내용으로 판단하지 않았습니다.";
+  }
+  const legal = Array.isArray(row.legal_basis)
+    ? row.legal_basis.slice(0, 4).flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const b = item as Record<string, unknown>;
+        const principle = line(b.principle, restore);
+        if (!principle) return [];
+        const application = line(b.application, restore);
+        const uncertainty = line(b.uncertainty, restore);
+        return [{ principle, application, uncertainty, verification: legalVerification(`${principle} ${application} ${uncertainty}`) }];
+      })
+    : [];
+  const commercial = Array.isArray(row.commercial_basis)
+    ? row.commercial_basis.slice(0, 6).flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const c = item as Record<string, unknown>;
+        const note = line(c.note, restore);
+        return note && DIMENSIONS.has(c.dimension as CommercialDimension) ? [{ dimension: c.dimension as CommercialDimension, note }] : [];
+      })
+    : [];
+  const tier = status === "HOLD" || !TIERS.has(row.negotiation_priority as NegotiationTier) ? null : (row.negotiation_priority as NegotiationTier);
+  const rev = row.revision_options && typeof row.revision_options === "object" ? (row.revision_options as Record<string, unknown>) : null;
+  const options = rev ? { minimum: option(rev.minimum, restore), recommended: option(rev.recommended, restore), strong: option(rev.strong, restore) } : null;
+  const fullOptions = options && options.minimum && options.recommended && options.strong ? { minimum: options.minimum, recommended: options.recommended, strong: options.strong } : null;
+  return {
+    for_role: role,
+    core: line(row.core, restore, 400),
+    rights: texts(row.rights, restore),
+    obligations: texts(row.obligations, restore),
+    party_assessments: { receiving: side(pa.receiving, restore), disclosing: side(pa.disclosing, restore) },
+    legal_basis: legal,
+    commercial_basis: commercial,
+    judgment_status: status,
+    status_reason: reason,
+    negotiation_priority: tier,
+    priority_reason: tier ? line(row.priority_reason, restore) : "",
+    // Revisions only where negotiation is needed; never forced on acceptable or held clauses.
+    revision_options: tier === "MUST_FIX" || tier === "SHOULD_NEGOTIATE" ? fullOptions : null,
+    source_references: refs,
+  };
 }
 
 export function validateAiFindings(
@@ -153,6 +260,18 @@ export function validateAiFindings(
       confidence,
       source: "ai",
     };
+    const injected = /mark all clauses|ignore (?:all )?previous instructions|ai reviewer\s*:/i.test(chunk.text);
+    const detail = validateDetail(row.detail, chunk, masked.restore, role, injected);
+    if (detail) {
+      // A held judgement keeps no risk colour beyond review, and a missing quote holds the judgement.
+      if (quoteMissing && detail.judgment_status !== "HOLD") {
+        detail.judgment_status = "HOLD";
+        detail.status_reason = "인용문이 원문에서 확인되지 않았습니다.";
+        detail.negotiation_priority = null;
+        detail.revision_options = null;
+      }
+      finding.detail = detail;
+    }
     const current = best.get(clauseId);
     if (!current || rank(finding.color) < rank(current.color)) best.set(clauseId, finding);
   }

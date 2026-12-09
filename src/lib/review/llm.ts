@@ -82,7 +82,7 @@ function reviewBody(role: Role, chunks: Chunk[]) {
       topP: 1,
       topK: 1,
       candidateCount: 1,
-      maxOutputTokens: 3072,
+      maxOutputTokens: 8192,
       seed: 7,
       thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },
       responseMimeType: "application/json",

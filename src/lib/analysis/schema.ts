@@ -34,7 +34,11 @@ export const CROSS_TYPES = [
   "TERM_INCONSISTENCY",
   "EXCEPTION_OVERRIDES",
   "MISSING_PROTECTION",
+  "CUMULATIVE_REMEDIES",
+  "TERMINATION_RETURN_MISMATCH",
 ] as const;
+export const JUDGMENT_STATUSES = ["CONFIRMED", "PARTIAL", "HOLD"] as const;
+export const NEGOTIATION_TIERS = ["MUST_FIX", "SHOULD_NEGOTIATE", "ACCEPTABLE"] as const;
 export const JOB_STATUSES = ["QUEUED", "RUNNING", "COMPLETED", "FAILED", "RETRY_PENDING"] as const;
 
 export type ReviewingParty = (typeof REVIEWING_PARTIES)[number];
@@ -47,6 +51,8 @@ export type DeferralReason = (typeof DEFERRAL_REASONS)[number];
 export type Confidence = (typeof CONFIDENCE)[number];
 export type CrossType = (typeof CROSS_TYPES)[number];
 export type JobStatus = (typeof JOB_STATUSES)[number];
+export type JudgmentStatus = (typeof JUDGMENT_STATUSES)[number];
+export type NegotiationTier = (typeof NEGOTIATION_TIERS)[number];
 
 /** A basis item. `kind` separates legal from commercial reasoning; `source` is null unless a real, checked source exists. */
 export type Basis = {
@@ -56,6 +62,13 @@ export type Basis = {
   source: { document: string; article: string | null; locator: string | null; as_of: string } | null;
   /** True when this is general drafting practice, not a statute or case. */
   general_principle: boolean;
+  /** Legal basis only: how the principle applies to this clause, and what stays uncertain. */
+  application?: string;
+  uncertainty?: string;
+  /** GENERAL_PRINCIPLE, CHECK_REQUIRED (names an unverified statute or case) or SOURCED. */
+  verification?: "GENERAL_PRINCIPLE" | "CHECK_REQUIRED" | "SOURCED";
+  /** Commercial basis only. */
+  dimension?: "operations" | "cost" | "security" | "business" | "dispute" | "leverage";
 };
 
 export type Revision = {
@@ -64,6 +77,10 @@ export type Revision = {
   change_from_original: string;
   protects: string;
   negotiation_burden: "LOW" | "MEDIUM" | "HIGH";
+  purpose: string;
+  effect: string;
+  /** Why the counterparty may refuse. An estimate. */
+  rejection_reason: string;
   /** Always true: drafts are not validated final legal wording. */
   not_final_legal_text: true;
 };
@@ -85,6 +102,16 @@ export type ClauseAnalysis = {
   risk_level: RiskLevel | null;
   negotiation_priority: Priority | null;
   review_status: ReviewStatus;
+  /** Three-state view of review_status: CONFIRMED, PARTIAL (limited), HOLD (judgement withheld). */
+  judgment_status: JudgmentStatus;
+  status_reason: string | null;
+  /** Negotiation need, separate from risk level and from legality. */
+  negotiation_tier: NegotiationTier | null;
+  priority_reason: string;
+  /** Favorable / unfavorable points per party, each with its reason. */
+  party_views: { receiving: { favorable: string[]; unfavorable: string[] }; disclosing: { favorable: string[]; unfavorable: string[] } };
+  confidence: Confidence;
+  source_references: { quote: string; start: number | null; end: number | null }[];
   deferral_reasons: DeferralReason[];
   legal_basis: Basis[];
   commercial_basis: Basis[];
@@ -100,6 +127,10 @@ export type CrossClauseFinding = {
   finding_id: string;
   clause_ids: string[];
   type: CrossType;
+  risk_level: RiskLevel;
+  /** Clause text excerpts the finding rests on (null in persisted copies). */
+  evidence: { clause_id: string; quote: string | null }[];
+  negotiation_needed: boolean;
   description: string;
   impact: string;
   recommended_action: string;
@@ -110,6 +141,7 @@ export type CrossClauseFinding = {
 export type NegotiationItem = {
   clause_id: string | null;
   priority: Priority;
+  tier: NegotiationTier;
   reason: string;
   impact_if_unchanged: string;
   strategy: string;
@@ -231,7 +263,8 @@ function checkBasis(items: unknown, path: string, errors: Errors) {
       if (!isObj(item.source) || typeof item.source.document !== "string" || typeof item.source.as_of !== "string") errors.push(`${p}.source needs document and as_of`);
     }
     // A legal statement without a checked source must be marked as a general principle, never presented as a statute or case.
-    if (path.endsWith("legal_basis") && item.source === null && item.general_principle !== true) errors.push(`${p}: legal basis without a source must be a general principle`);
+    if (path.endsWith("legal_basis") && item.source === null && item.general_principle !== true && item.verification !== "CHECK_REQUIRED") errors.push(`${p}: legal basis without a source must be a general principle or flagged CHECK_REQUIRED`);
+    if (path.endsWith("legal_basis") && item.verification === "CHECK_REQUIRED" && item.confidence !== "LOW") errors.push(`${p}: unverified citation must be LOW confidence`);
   });
 }
 
@@ -241,6 +274,7 @@ function checkRevision(value: unknown, path: string, errors: Errors) {
   for (const key of ["text_en", "reason", "change_from_original", "protects"]) if (typeof value[key] !== "string" || !value[key]) errors.push(`${path}.${key} missing`);
   if (!oneOf(["LOW", "MEDIUM", "HIGH"] as const, value.negotiation_burden)) errors.push(`${path}.negotiation_burden invalid`);
   if (value.not_final_legal_text !== true) errors.push(`${path}.not_final_legal_text must be true`);
+  for (const key of ["purpose", "effect", "rejection_reason"]) if (typeof value[key] !== "string" || !value[key]) errors.push(`${path}.${key} missing`);
 }
 
 export function validateClause(c: unknown, path: string, errors: Errors) {
@@ -254,6 +288,12 @@ export function validateClause(c: unknown, path: string, errors: Errors) {
   if (c.risk_level !== null && !oneOf(RISK_LEVELS, c.risk_level)) errors.push(`${path}.risk_level invalid`);
   if (c.negotiation_priority !== null && !oneOf(PRIORITIES, c.negotiation_priority)) errors.push(`${path}.negotiation_priority invalid`);
   if (!oneOf(REVIEW_STATUSES, c.review_status)) errors.push(`${path}.review_status invalid`);
+  if (!oneOf(JUDGMENT_STATUSES, c.judgment_status)) errors.push(`${path}.judgment_status invalid`);
+  if (c.negotiation_tier !== null && !oneOf(NEGOTIATION_TIERS, c.negotiation_tier)) errors.push(`${path}.negotiation_tier invalid`);
+  if (c.judgment_status === "HOLD" && (c.negotiation_tier !== null || c.risk_level !== null)) errors.push(`${path}: HOLD carries no risk level or negotiation tier`);
+  if (c.judgment_status === "HOLD" && !c.status_reason) errors.push(`${path}: HOLD needs a reason`);
+  const pv = c.party_views;
+  if (!isObj(pv) || !isObj(pv.receiving) || !isObj(pv.disclosing)) errors.push(`${path}.party_views invalid`);
   const reasons = Array.isArray(c.deferral_reasons) ? c.deferral_reasons : [];
   if (!reasons.every((r) => oneOf(DEFERRAL_REASONS, r))) errors.push(`${path}.deferral_reasons invalid`);
   if ((c.review_status === "DEFERRED" || c.review_status === "UNANALYZABLE") && reasons.length === 0) errors.push(`${path}: deferred clause needs a reason`);
@@ -278,11 +318,11 @@ export function validateAnalysis(value: unknown): { ok: boolean; errors: string[
   else value.clauses.forEach((c, i) => validateClause(c, `clauses[${i}]`, errors));
   if (!Array.isArray(value.cross_clause_findings)) errors.push("cross_clause_findings not an array");
   else value.cross_clause_findings.forEach((f, i) => {
-    if (!isObj(f) || !oneOf(CROSS_TYPES, f.type) || !Array.isArray(f.clause_ids) || typeof f.basis !== "string" || !f.basis) errors.push(`cross_clause_findings[${i}] invalid`);
+    if (!isObj(f) || !oneOf(CROSS_TYPES, f.type) || !Array.isArray(f.clause_ids) || typeof f.basis !== "string" || !f.basis || !oneOf(RISK_LEVELS, f.risk_level) || !Array.isArray(f.evidence)) errors.push(`cross_clause_findings[${i}] invalid`);
   });
   if (!Array.isArray(value.negotiation_plan)) errors.push("negotiation_plan not an array");
   else value.negotiation_plan.forEach((n, i) => {
-    if (!isObj(n) || !oneOf(PRIORITIES, n.priority) || !isObj(n.acceptance_note) || n.acceptance_note.is_estimate !== true) errors.push(`negotiation_plan[${i}] invalid`);
+    if (!isObj(n) || !oneOf(PRIORITIES, n.priority) || !oneOf(NEGOTIATION_TIERS, n.tier) || !isObj(n.acceptance_note) || n.acceptance_note.is_estimate !== true) errors.push(`negotiation_plan[${i}] invalid`);
   });
   if (!Array.isArray(value.limitations)) errors.push("limitations not an array");
   const audit = value.audit;

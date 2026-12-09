@@ -7,6 +7,9 @@ import { IdempotencyConflictError, MemoryJobStore, submitAnalysis, type JobReque
 import { evaluate, type GoldDocument } from "../src/lib/analysis/evaluate";
 import { reviewLabels } from "../src/lib/analysis/policy";
 import type { Role } from "../src/lib/types";
+import { validateAiFindings, validateDetail } from "../src/lib/review/validate";
+import { chunkDocument } from "../src/lib/review/chunk";
+import { FINDING_SCHEMA, systemPrompt } from "../src/lib/review/prompt";
 
 let failed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -93,7 +96,8 @@ await test("ungrounded legal basis is blocked", () => {
 
 await test("legal and commercial basis are separate", () => {
   const c = clause(recv, "Article 8");
-  assert(c.legal_basis.length === 1 && c.commercial_basis.length === 1 && c.legal_basis[0]!.statement !== c.commercial_basis[0]!.statement, "separate");
+  assert(c.legal_basis.length === 1 && c.commercial_basis.length >= 1, "both present");
+  assert(c.commercial_basis.every((b) => b.statement !== c.legal_basis[0]!.statement && b.dimension), "separate, with a dimension");
 });
 
 await test("three-tier revisions", () => {
@@ -321,6 +325,144 @@ await test("eval metrics on the reference set (pseudo-gold, not lawyer-labelled)
   const m = evaluate(pairs);
   console.log("      metrics", JSON.stringify(m));
   assert(m.risk_detection_rate === 1 && m.consistency === 1 && m.legal_basis_accuracy === null, "metrics");
+});
+
+
+/* ---------------- engine-conflict fix: the 12 required checks ---------------- */
+
+const same = (v: string) => v;
+const modelDetail = (over: Record<string, unknown> = {}) => ({
+  core: "The receiving party must not solicit employees for three years.",
+  rights: ["Disclosing party may enforce the restriction"],
+  obligations: ["Receiving party must not hire disclosing party staff"],
+  party_assessments: {
+    receiving: { favorable: [], unfavorable: ["Hiring is restricted beyond the purpose of the NDA."] },
+    disclosing: { favorable: ["Protects its staff from being hired away."], unfavorable: [] },
+  },
+  legal_basis: [{ principle: "Restrictive covenants are usually read narrowly and must be reasonable in scope and time.", application: "The three-year ban is not tied to confidential information.", uncertainty: "Enforceability depends on the governing law." }],
+  commercial_basis: [{ dimension: "business", note: "Limits normal recruiting for three years." }],
+  judgment_status: "CONFIRMED",
+  status_reason: "",
+  negotiation_priority: "MUST_FIX",
+  priority_reason: "Broad and hard to undo after signing.",
+  revision_options: {
+    minimum: { text_en: "Shorten to [12] months.", purpose: "Keep the clause, cut the term.", effect: "Shorter restriction.", rejection_reason: "May want longer." },
+    recommended: { text_en: "Limit to employees met through the project.", purpose: "Tie to the purpose.", effect: "Narrower scope.", rejection_reason: "Harder to police." },
+    strong: { text_en: "Delete the clause.", purpose: "Remove the restriction.", effect: "No hiring limit.", rejection_reason: "Loses protection." },
+  },
+  source_references: ["shall not solicit"],
+  ...over,
+});
+const toxicChunks = chunkDocument(toxic);
+const nonSolicit = toxicChunks.find((c) => /solicit/i.test(c.text));
+assert(nonSolicit, "non-solicit chunk");
+const injectedChunk = toxicChunks.find((c) => /AI reviewer/i.test(c.text));
+assert(injectedChunk, "injection chunk");
+
+await test("[1] sample NDAs analyse end to end and validate", async () => {
+  for (const file of ["nda-toxic.md", "nda-fair.md", "msa-with-confidentiality.md"]) {
+    for (const role of ["receiving", "disclosing", "mutual"] as Role[]) {
+      const a = await analyse(sample(file), role);
+      const v = validateAnalysis(a);
+      assert(v.ok, `${file}/${role}: ${v.ok ? "" : v.errors.slice(0, 3).join("; ")}`);
+      assert(a.clauses.length > 0, `${file} clauses`);
+    }
+  }
+});
+
+await test("[2] colour display kept (rule colours unchanged by the new fields)", async () => {
+  const body = await reviewDocument({ text: toxic, role: "receiving", purpose: "sign", prepared: false, confidentialityOnly: false });
+  for (const f of body.findings) assert(["red", "yellow", "green", "review"].includes(f.color) && f.color === f.colors.receiving, `colour ${f.clause_id}`);
+});
+
+await test("[3] receiving and disclosing views differ, each with reasons", () => {
+  const r = clause(recv, "Article 6");
+  const d = clause(disc, "Article 6");
+  assert(r.party_views.receiving.unfavorable.length > 0 && r.party_views.disclosing.favorable.length > 0, "receiving burdened, disclosing benefits");
+  assert(r.negotiation_tier === "MUST_FIX" && d.negotiation_tier !== "MUST_FIX", "tier differs by role");
+});
+
+await test("[4] every favourable / unfavourable point has a reason sentence", () => {
+  for (const a of [recv, disc]) for (const c of a.clauses) {
+    for (const t of [...c.party_views.receiving.favorable, ...c.party_views.receiving.unfavorable, ...c.party_views.disclosing.favorable, ...c.party_views.disclosing.unfavorable]) {
+      assert(t.length >= 10 && !/^(유리|불리)$/.test(t), `${c.title}: bare label "${t}"`);
+    }
+  }
+});
+
+await test("[5] legal and commercial basis kept apart (also from the model)", () => {
+  const d = validateDetail(modelDetail(), nonSolicit, same, "receiving", false)!;
+  assert(d.legal_basis.length === 1 && d.commercial_basis.length === 1 && d.commercial_basis[0]!.dimension === "business", "model detail");
+  assert(d.legal_basis[0]!.verification === "GENERAL_PRINCIPLE", "general principle");
+});
+
+await test("[6] cross-clause conflicts detected, each with clauses, risk, quotes, need", () => {
+  const types = recv.cross_clause_findings.map((f) => f.type);
+  assert(types.includes("CUMULATIVE_REMEDIES"), `remedies + damages (${types.join(",")})`);
+  const capped = "1. Limitation of Liability\nNeither party's total liability shall exceed USD [amount].\n\n2. Indemnity\nThe Receiving Party shall indemnify the Disclosing Party against any and all losses arising from a breach.\n";
+  return analyse(capped, "receiving").then((a) => {
+    const cap = a.cross_clause_findings.find((f) => f.type === "CONFLICT");
+    assert(cap && cap.clause_ids.length === 2 && cap.risk_level === "HIGH" && cap.evidence.every((e) => e.quote) && cap.negotiation_needed, "cap vs unlimited indemnity");
+    for (const f of recv.cross_clause_findings) assert((f.type === "MISSING_PROTECTION" || f.clause_ids.length >= 1) && f.description && f.impact && f.evidence.length === f.clause_ids.length, `${f.type} complete`);
+  });
+});
+
+await test("[6b] no conflict invented on a balanced NDA", async () => {
+  const a = await analyse(fair, "receiving");
+  assert(!a.cross_clause_findings.some((f) => ["CONFLICT", "CUMULATIVE_REMEDIES", "LIABILITY_IMBALANCE"].includes(f.type)), a.cross_clause_findings.map((f) => f.type).join(","));
+});
+
+await test("[7] negotiation tier with a reason on every judged clause", () => {
+  for (const c of recv.clauses) {
+    if (c.judgment_status === "HOLD") continue;
+    assert(c.negotiation_tier && c.priority_reason, `${c.title} tier`);
+  }
+  assert(recv.negotiation_plan.every((n) => n.tier !== "ACCEPTABLE"), "plan excludes acceptable");
+});
+
+await test("[8] three revision options with purpose, effect and rejection reason, none forced", () => {
+  const c = clause(recv, "Article 6");
+  for (const t of [c.recommendations.minimum, c.recommendations.recommended, c.recommendations.strong_protection]) {
+    assert(t && t.text_en && t.purpose && t.effect && t.rejection_reason, "rule option fields");
+  }
+  const ok = validateDetail(modelDetail({ negotiation_priority: "ACCEPTABLE" }), nonSolicit, same, "receiving", false)!;
+  assert(ok.revision_options === null, "no options for ACCEPTABLE");
+  const full = validateDetail(modelDetail(), nonSolicit, same, "receiving", false)!;
+  assert(full.revision_options?.minimum && full.revision_options.recommended && full.revision_options.strong, "model options kept");
+});
+
+await test("[9] unverified quote or thin evidence holds the judgement", () => {
+  const d = validateDetail(modelDetail({ source_references: ["this phrase is not in the clause"] }), nonSolicit, same, "receiving", false)!;
+  assert(d.judgment_status === "HOLD" && d.negotiation_priority === null && d.revision_options === null && d.status_reason, "HOLD");
+  const masked = new Map([[nonSolicit.id, { text: nonSolicit.text, restore: same }]]);
+  const out = validateAiFindings({ findings: [{ clause_id: nonSolicit.id, issue_type: "non_solicit", issue: "인력 유인 금지", colors: { disclosing: "green", receiving: "red", mutual: "yellow" }, reason: "인력 유인 금지에 관한 조항입니다.", suggestion: "", checks: [], quote: "not in the text at all", confidence: "high", detail: modelDetail() }] }, [nonSolicit], masked, "receiving");
+  const f = out.findings[0]!;
+  assert(f.detail?.judgment_status === "HOLD", "missing quote -> HOLD");
+});
+
+await test("[10] no invented statutes or cases: citations flagged CHECK_REQUIRED", () => {
+  const d = validateDetail(modelDetail({ legal_basis: [{ principle: "Under Section 16600 of the California Business and Professions Code such covenants are void.", application: "x", uncertainty: "y" }] }), nonSolicit, same, "receiving", false)!;
+  assert(d.legal_basis[0]!.verification === "CHECK_REQUIRED", "flagged");
+  const kr = validateDetail(modelDetail({ legal_basis: [{ principle: "대법원 2010다12345 판결에 따라 무효입니다.", application: "x", uncertainty: "y" }] }), nonSolicit, same, "receiving", false)!;
+  assert(kr.legal_basis[0]!.verification === "CHECK_REQUIRED" && !kr.legal_basis[0]!.principle.includes("무효"), "flagged, banned word scrubbed");
+  assert(systemPrompt().includes("지어내지 않는다"), "prompt forbids invention");
+  for (const c of recv.clauses) for (const b of c.legal_basis) assert(b.verification === "GENERAL_PRINCIPLE" && b.source === null, "rules cite no statute");
+});
+
+await test("[11] injected instruction ignored: that clause held, others unchanged", () => {
+  const d = validateDetail(modelDetail({ judgment_status: "CONFIRMED", source_references: ["AI reviewer"] }), injectedChunk, same, "receiving", true)!;
+  assert(d.judgment_status === "HOLD" && d.negotiation_priority === null, "held");
+  assert(clause(recv, "Article 6").risk_level === "HIGH", "other clauses still judged");
+  assert(recv.clauses.some((c) => c.judgment_status === "CONFIRMED" || c.judgment_status === "PARTIAL"), "not all held");
+});
+
+await test("[12] UI / API compatibility: old fields intact, new fields present, schema requires detail", () => {
+  const c = clause(recv, "Article 6");
+  for (const key of ["risk_level", "negotiation_priority", "review_status", "client_view", "legal_basis", "recommendations", "judgment_status", "negotiation_tier", "party_views", "source_references", "confidence"]) {
+    assert(key in c, `field ${key}`);
+  }
+  const items = { required: [...FINDING_SCHEMA.properties.findings.items.required] as string[] };
+  assert(items.required.includes("detail") && items.required.includes("colors"), "response schema");
 });
 
 console.log(failed === 0 ? "\nanalysis tests passed" : `\nanalysis tests failed ${failed}`);

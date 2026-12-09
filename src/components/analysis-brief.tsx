@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { AnalysisV2, ClauseAnalysis, DeferralReason, PartyPosition, ReviewStatus, ReviewingParty } from "@/lib/analysis/schema";
+import type { AnalysisV2, ClauseAnalysis, DeferralReason, ReviewingParty } from "@/lib/analysis/schema";
 
 export const PARTY: Record<ReviewingParty, string> = { RECEIVING_PARTY: "받는 쪽", DISCLOSING_PARTY: "주는 쪽", MUTUAL: "쌍방" };
-const POSITION: Record<PartyPosition, string> = { FAVORABLE: "유리", NEUTRAL: "중립·통상", SOMEWHAT_UNFAVORABLE: "다소 불리", UNFAVORABLE: "불리", UNDETERMINED: "판단 보류" };
-const STATUS: Record<ReviewStatus, string> = { CONFIRMED: "근거 충분", REVIEW_REQUIRED: "추가 확인 필요", DEFERRED: "판단 보류", UNANALYZABLE: "분석 불가" };
 const REASON: Record<DeferralReason, string> = {
   GOVERNING_LAW_UNKNOWN: "준거법 미확인",
   CONTRACT_INCOMPLETE: "계약 일부 누락",
@@ -49,8 +47,19 @@ function Section({ title, children, open = false }: { title: string; children: R
   );
 }
 
-const TIER_LABEL = { minimum: "최소 수정안", recommended: "권장 수정안", strong_protection: "강한 보호안" } as const;
+const TIER_LABEL = { minimum: "최소 수정", recommended: "권장 수정", strong_protection: "강한 보호" } as const;
 const BURDEN: Record<string, string> = { LOW: "협상 부담 낮음", MEDIUM: "협상 부담 보통", HIGH: "협상 부담 높음" };
+const JUDGMENT: Record<string, { label: string; cls: string }> = {
+  CONFIRMED: { label: "판단 확정", cls: "border-[var(--sig-green-line)] text-[var(--sig-green)]" },
+  PARTIAL: { label: "제한적 판단", cls: "border-[var(--sig-yellow-line)] text-[var(--sig-yellow)]" },
+  HOLD: { label: "판단 보류", cls: "border-dashed border-[var(--sig-grey-line)] text-[var(--sig-grey)]" },
+};
+export const NEGOTIATION: Record<string, { label: string; cls: string }> = {
+  MUST_FIX: { label: "서명 전 수정 (MUST FIX)", cls: "bg-[var(--sig-red)] text-white" },
+  SHOULD_NEGOTIATE: { label: "협상 권장 (SHOULD NEGOTIATE)", cls: "border border-[var(--sig-yellow-line)] bg-[var(--sig-yellow-soft)] text-[var(--sig-yellow)]" },
+  ACCEPTABLE: { label: "수용 가능 (ACCEPTABLE)", cls: "border border-[var(--sig-green-line)] bg-[var(--sig-green-soft)] text-[var(--sig-green)]" },
+};
+const DIM: Record<string, string> = { operations: "업무 부담", cost: "비용·손해", security: "정보 관리·보안", business: "사업 제약", dispute: "분쟁 가능성", leverage: "협상력·거래 관계" };
 
 export function RevisionTabs({ c }: { c: ClauseAnalysis }) {
   const tiers = (Object.keys(TIER_LABEL) as (keyof typeof TIER_LABEL)[]).filter((key) => c.recommendations[key]);
@@ -60,36 +69,86 @@ export function RevisionTabs({ c }: { c: ClauseAnalysis }) {
   return (
     <div className="rounded-[12px] border border-line bg-surface p-3 shadow-sm">
       <div className="flex flex-wrap gap-1" role="tablist" aria-label="수정안">
-        {tiers.map((key) => (
+        {tiers.map((key, i) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-full px-3 py-1 text-xs ${tab === key ? "bg-accent font-semibold text-white" : "border border-line"}`}>
-            {TIER_LABEL[key]}
+            {tiers.length > 1 ? `${i + 1}. ` : ""}{TIER_LABEL[key]}
           </button>
         ))}
       </div>
       <p className="mt-2 rounded-[8px] bg-[var(--bg)] p-2 font-mono text-xs leading-5">{t.text_en}</p>
-      <p className="mt-1 text-xs text-muted">{t.change_from_original} 보호: {t.protects}</p>
+      <dl className="mt-2 grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-xs">
+        <dt className="text-muted">수정 목적</dt><dd>{t.purpose}</dd>
+        <dt className="text-muted">기대 효과</dt><dd>{t.effect}</dd>
+        <dt className="text-muted">거절 가능성</dt><dd>{t.rejection_reason} <span className="text-muted">(추정)</span></dd>
+      </dl>
       <p className="mt-1 text-xs"><span className="font-medium">{BURDEN[t.negotiation_burden]}</span> · 최종 법률 문안 아님</p>
     </div>
   );
 }
 
-/** 2.0 details shown inside an expanded clause card. */
-export function ClauseDetail({ c }: { c: ClauseAnalysis }) {
+function Points({ title, items }: { title: string; items: string[] }) {
   return (
-    <div className="space-y-1.5">
-      <p className="text-[12px]">
-        {c.negotiation_priority ? <PriorityBadge p={c.negotiation_priority} /> : null}
-        {c.negotiation_priority ? " " : ""}{STATUS[c.review_status]}
-        {c.deferral_reasons.length ? ` (${c.deferral_reasons.map((r) => REASON[r]).join(", ")})` : ""}
+    <div>
+      <p className="text-[12px] font-medium">{title}</p>
+      {items.length ? <ul className="list-disc pl-4">{items.map((t) => <li key={t}>{t}</li>)}</ul> : <p className="text-muted">없음</p>}
+    </div>
+  );
+}
+
+/** 2.0 details shown inside an expanded clause card. */
+export function ClauseDetail({ c, role }: { c: ClauseAnalysis; role: "receiving" | "disclosing" | "mutual" }) {
+  const judgment = JUDGMENT[c.judgment_status];
+  const tier = c.negotiation_tier ? NEGOTIATION[c.negotiation_tier] : null;
+  const ours = role === "disclosing" ? c.party_views.disclosing : c.party_views.receiving;
+  const theirs = role === "disclosing" ? c.party_views.receiving : c.party_views.disclosing;
+  return (
+    <div className="space-y-2">
+      <p className="flex flex-wrap items-center gap-1.5 text-[12px]">
+        {tier ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tier.cls}`}>{tier.label}</span> : null}
+        {judgment ? <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${judgment.cls}`}>{judgment.label}</span> : null}
+        <span className="text-muted">신뢰도 {c.confidence}</span>
       </p>
-      <p className="text-[12px] text-muted">
-        받는 쪽 {POSITION[c.party_assessment.receiving_party]} · 주는 쪽 {POSITION[c.party_assessment.disclosing_party]}
-        {c.party_assessment.both_unfavorable ? " · 양측 모두 부담" : ""}
-      </p>
-      {c.client_view.favorable.map((t) => <p key={`f${t}`}>유리한 점: {t}</p>)}
-      {c.client_view.unfavorable.map((t) => <p key={`u${t}`}>불리한 점: {t}</p>)}
-      {c.legal_basis.map((b) => <p key={`l${b.statement}`}><span className="text-[12px] font-medium">법률적 근거 (일반 원칙)</span> {b.statement}</p>)}
-      {c.commercial_basis.map((b) => <p key={`c${b.statement}`}><span className="text-[12px] font-medium">상업적 근거</span> {b.statement}</p>)}
+      {c.status_reason ? <p className="text-[12px] text-muted">{c.status_reason}{c.deferral_reasons.length ? ` (${c.deferral_reasons.map((r) => REASON[r]).join(", ")})` : ""}</p> : null}
+      {c.priority_reason ? <p className="text-[12px]"><span className="font-medium">우선순위 이유</span> {c.priority_reason}</p> : null}
+      <p>{c.meaning}</p>
+      {c.rights.length || c.obligations.length ? (
+        <p className="text-[12px] text-muted">{c.rights.length ? `권리: ${c.rights.join(" / ")}` : ""}{c.rights.length && c.obligations.length ? " · " : ""}{c.obligations.length ? `의무: ${c.obligations.join(" / ")}` : ""}</p>
+      ) : null}
+      {role === "mutual" ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-[8px] border border-line p-2"><p className="text-[12px] font-semibold">받는 쪽</p><Points title="유리한 점" items={c.party_views.receiving.favorable} /><Points title="불리한 점" items={c.party_views.receiving.unfavorable} /></div>
+          <div className="rounded-[8px] border border-line p-2"><p className="text-[12px] font-semibold">주는 쪽</p><Points title="유리한 점" items={c.party_views.disclosing.favorable} /><Points title="불리한 점" items={c.party_views.disclosing.unfavorable} /></div>
+        </div>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-[8px] border border-line p-2"><p className="text-[12px] font-semibold">우리 ({role === "receiving" ? "받는 쪽" : "주는 쪽"})</p><Points title="유리한 점" items={ours.favorable} /><Points title="불리한 점" items={ours.unfavorable} /></div>
+          <div className="rounded-[8px] border border-line p-2"><p className="text-[12px] font-semibold">상대방</p><Points title="유리한 점" items={theirs.favorable} /><Points title="불리한 점" items={theirs.unfavorable} /></div>
+        </div>
+      )}
+      {c.legal_basis.length ? (
+        <div>
+          <p className="text-[12px] font-semibold">법적 근거</p>
+          {c.legal_basis.map((b) => (
+            <div key={`l${b.statement}`} className="mt-1">
+              <p>
+                <span className={`mr-1 rounded-full border px-1.5 text-[10px] ${b.verification === "CHECK_REQUIRED" ? "border-[var(--sig-red-line)] text-[var(--sig-red)]" : "border-line text-muted"}`}>
+                  {b.verification === "CHECK_REQUIRED" ? "근거 확인 필요" : b.verification === "SOURCED" ? "출처 확인" : "일반 원칙"}
+                </span>
+                {b.statement}
+              </p>
+              {b.application ? <p className="text-[12px] text-muted">적용: {b.application}</p> : null}
+              {b.uncertainty ? <p className="text-[12px] text-muted">불확실성: {b.uncertainty}</p> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {c.commercial_basis.length ? (
+        <div>
+          <p className="text-[12px] font-semibold">상업적 근거</p>
+          {c.commercial_basis.map((b) => <p key={`c${b.statement}`}><span className="text-[12px] text-muted">{b.dimension ? DIM[b.dimension] : "사업"}</span> {b.statement}</p>)}
+        </div>
+      ) : null}
+      {c.source_references.length ? <p className="text-[12px] text-muted">근거 원문: {c.source_references.map((r) => `"${r.quote}"`).join(" · ")}</p> : null}
       <RevisionTabs c={c} />
     </div>
   );

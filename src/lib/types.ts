@@ -1,5 +1,5 @@
 export const RULES_VERSION = "r2";
-export const PROMPT_VERSION = "p2";
+export const PROMPT_VERSION = "p3";
 export const DISCLAIMER = "법률 자문이 아닌 검토 보조";
 export const AI_NOTICE = "AI 초안 — 사람 확인 전";
 export const MIN_CHARS = 80;
@@ -81,6 +81,34 @@ export type ScreenReport = {
   optionalAiUsed: boolean;
 };
 
+export type JudgmentStatus = "CONFIRMED" | "PARTIAL" | "HOLD";
+export type NegotiationTier = "MUST_FIX" | "SHOULD_NEGOTIATE" | "ACCEPTABLE";
+export type CommercialDimension = "operations" | "cost" | "security" | "business" | "dispute" | "leverage";
+/** GENERAL_PRINCIPLE: drafting practice, no source. CHECK_REQUIRED: names a statute/case nobody verified. SOURCED: checked source (never from the model). */
+export type LegalVerification = "GENERAL_PRINCIPLE" | "CHECK_REQUIRED" | "SOURCED";
+
+export type PartySide = { favorable: string[]; unfavorable: string[] };
+
+export type RevisionOption = { text_en: string; purpose: string; effect: string; rejection_reason: string };
+
+/** Structured per-clause analysis. Evaluation (favorable / unfavorable / negotiate) is allowed here and must cite the clause. */
+export type FindingDetail = {
+  /** Perspective the priority and revisions were written for. */
+  for_role: Role;
+  core: string;
+  rights: string[];
+  obligations: string[];
+  party_assessments: { receiving: PartySide; disclosing: PartySide };
+  legal_basis: { principle: string; application: string; uncertainty: string; verification: LegalVerification }[];
+  commercial_basis: { dimension: CommercialDimension; note: string }[];
+  judgment_status: JudgmentStatus;
+  status_reason: string | null;
+  negotiation_priority: NegotiationTier | null;
+  priority_reason: string;
+  revision_options: { minimum: RevisionOption; recommended: RevisionOption; strong: RevisionOption } | null;
+  source_references: { quote: string; start: number; end: number }[];
+};
+
 export type Finding = {
   clause_id: number;
   issue_type: string;
@@ -97,6 +125,8 @@ export type Finding = {
   quote_span: { start: number; end: number } | null;
   confidence: "high" | "medium" | "low";
   source: "ai" | "rules" | "prepared";
+  /** Model-written structured analysis (validated). Absent for rule findings: the analysis engine fills it from rules. */
+  detail?: FindingDetail;
 };
 
 export type ReviewChunk = {
