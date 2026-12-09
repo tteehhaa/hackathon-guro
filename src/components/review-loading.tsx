@@ -46,9 +46,9 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
 
   return (
     <div className="screen-enter">
-      <section className="hero-soft flex flex-col items-center rounded-[16px] border border-line px-5 py-6 text-center">
+      <section className="hero-dark flex flex-col items-center rounded-[16px] border px-5 py-7 text-center">
         <DocScanArt className="h-32 w-44" />
-        <h1 className="mt-2 text-[22px] font-semibold leading-8 text-accent">계약서를 살펴보고 있습니다</h1>
+        <h1 className="mt-2 text-[22px] font-bold leading-8 tracking-tight">계약서를 살펴보고 있습니다</h1>
         <p className="mt-1 text-sm text-muted">서명 전에 챙길 점을 곧 알려드리겠습니다.</p>
         <p className="mt-4 rounded-full bg-surface px-3 py-1 text-sm font-medium shadow-sm">{STEPS[step]?.label}</p>
         <p className="mt-1 text-xs text-muted">{STEPS[step]?.hint}</p>

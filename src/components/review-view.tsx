@@ -378,7 +378,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     <Shell step={3} wide>
       <div className="no-print">
       <div className="mb-3">
-        <section className="summary-in hero-soft rounded-[16px] border border-line p-5" aria-label="검토 요약">
+        <section className="summary-in hero-dark rounded-[16px] border p-5" aria-label="검토 요약">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[12px] text-muted">{analysis ? `${PARTY[analysis.review_context.reviewing_party]} 관점 · 준거법 ${analysis.review_context.governing_law ?? "확인되지 않음"}` : ROLE_LABEL[body.role]}</p>

@@ -100,9 +100,9 @@ export default function UploadForm() {
 
   return (
     <Shell step={1}>
-      <section className="hero-soft flex items-center justify-between gap-4 rounded-[16px] border border-line px-5 py-4">
+      <section className="hero-dark flex items-center justify-between gap-4 rounded-[16px] border px-6 py-6">
         <div>
-          <h1 className="text-[22px] font-semibold leading-8">NDA 서명 전 확인할 조항을 정리합니다</h1>
+          <h1 className="text-[26px] font-bold leading-9 tracking-tight">NDA 서명 전 확인할 조항을 정리합니다</h1>
           <p className="mt-1 text-sm text-muted">조항별 유불리, 협상 우선순위, 수정안 3단계를 한 화면에서 봅니다.</p>
         </div>
         <DocScanArt className="hidden h-24 w-32 shrink-0 sm:block" />
