@@ -176,6 +176,20 @@ button:active {
   animation: pop 180ms ease-out both;
 }
 
+.tip-fade {
+  animation: fade-in 280ms ease-out both;
+}
+
+.scan-shimmer {
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  animation: scan 1.8s ease-out infinite;
+}
+
+@keyframes scan {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(60%); }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

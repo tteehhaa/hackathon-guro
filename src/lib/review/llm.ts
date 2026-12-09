@@ -3,8 +3,23 @@ import { FINDING_SCHEMA, systemPrompt, userPrompt } from "./prompt";
 import type { Chunk } from "./chunk";
 import type { Role } from "../types";
 
-export type LlmFailure = { ok: false; status: number; kind: "rate" | "timeout" | "http" | "parse" | "empty" };
+export type LlmFailure = {
+  ok: false;
+  status: number;
+  kind: "rate" | "timeout" | "http" | "parse" | "empty" | "safety" | "model_not_found" | "auth";
+};
 export type LlmText = { ok: true; text: string; status: number };
+
+export function errorCodeFor(failure: LlmFailure): string {
+  if (failure.kind === "rate") return "rate_limited";
+  if (failure.kind === "model_not_found") return "model_not_found";
+  if (failure.kind === "auth") return "auth";
+  if (failure.kind === "safety") return "safety";
+  if (failure.kind === "timeout") return "timeout";
+  if (failure.kind === "parse") return "parse";
+  if (failure.kind === "empty") return "empty";
+  return "http";
+}
 
 let calls = 0;
 export function llmCallCount() {
@@ -31,75 +46,69 @@ function candidateText(payload: GeminiResponse): { text: string; blocked: boolea
   return { text, blocked };
 }
 
-async function postJson(model: string, body: unknown, timeoutMs: number, key: string) {
+async function postJson(model: string, body: unknown, timeoutMs: number, key: string, parent?: AbortSignal) {
+  if (parent?.aborted || timeoutMs < 500) return { status: 504, json: {} as GeminiResponse };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abortFromParent = () => controller.abort();
+  parent?.addEventListener("abort", abortFromParent);
   calls += 1;
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-goog-api-key": key,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const json = (await response.json().catch(() => ({}))) as GeminiResponse;
-  return { status: response.status, json };
-}
-
-async function once(
-  role: Role,
-  chunks: Chunk[],
-  shape: "responseFormat" | "legacy",
-  timeoutMs: number,
-): Promise<LlmText | LlmFailure> {
-  const config = llmConfig();
   try {
-    const result = await postJson(config.model, reviewBody(role, chunks, shape), timeoutMs, config.key);
-    return settle(result.status, result.json);
-  } catch (error) {
-    const name = error instanceof Error ? error.name : "";
-    if (name === "TimeoutError" || name === "AbortError") return { ok: false, status: 504, kind: "timeout" };
-    return { ok: false, status: 502, kind: "http" };
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": key,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const json = (await response.json().catch(() => ({}))) as GeminiResponse;
+    return { status: response.status, json };
+  } catch {
+    return { status: controller.signal.aborted || parent?.aborted ? 504 : 502, json: {} as GeminiResponse };
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener("abort", abortFromParent);
   }
 }
 
-function reviewBody(role: Role, chunks: Chunk[], shape: "responseFormat" | "legacy") {
-  const generationConfig =
-    shape === "responseFormat"
-      ? {
-          maxOutputTokens: 16000,
-          seed: 7,
-          responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: FINDING_SCHEMA } },
-        }
-      : {
-          maxOutputTokens: 16000,
-          seed: 7,
-          responseMimeType: "application/json",
-          responseJsonSchema: FINDING_SCHEMA,
-        };
+function reviewBody(role: Role, chunks: Chunk[]) {
   return {
     systemInstruction: { parts: [{ text: systemPrompt() }] },
     contents: [{ role: "user", parts: [{ text: userPrompt(role, chunks) }] }],
-    generationConfig,
+    generationConfig: {
+      maxOutputTokens: 3072,
+      seed: 7,
+      thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },
+      responseMimeType: "application/json",
+      responseJsonSchema: FINDING_SCHEMA,
+    },
   };
 }
 
-export async function generateReview(role: Role, chunks: Chunk[], timeoutMs: number): Promise<LlmText | LlmFailure> {
-  if (!llmConfig().live) return { ok: false, status: 0, kind: "empty" };
-  let result = await once(role, chunks, "responseFormat", timeoutMs);
-  if (!result.ok && result.kind === "rate") return result;
-  if (!result.ok && result.status >= 500) result = await once(role, chunks, "responseFormat", timeoutMs);
-  if (!result.ok && result.kind === "rate") return result;
-  if (!result.ok && result.status === 400) result = await once(role, chunks, "legacy", timeoutMs);
-  return result;
+export async function generateReview(
+  role: Role,
+  chunks: Chunk[],
+  timeoutMs: number,
+  parent?: AbortSignal,
+): Promise<LlmText | LlmFailure> {
+  const config = llmConfig();
+  if (!config.live) return { ok: false, status: 0, kind: "empty" };
+  const result = await postJson(config.model, reviewBody(role, chunks), timeoutMs, config.key, parent);
+  return settle(result.status, result.json);
 }
 
 function settle(status: number, json: GeminiResponse): LlmText | LlmFailure {
   if (status === 429) return { ok: false, status, kind: "rate" };
+  if (status === 404) return { ok: false, status, kind: "model_not_found" };
+  if (status === 401 || status === 403) return { ok: false, status, kind: "auth" };
+  if (status === 504) return { ok: false, status, kind: "timeout" };
   if (status >= 500) return { ok: false, status, kind: "http" };
   if (status >= 400) return { ok: false, status, kind: "http" };
   const { text, blocked } = candidateText(json);
-  if (blocked || !text.trim()) return { ok: false, status, kind: "empty" };
+  if (blocked) return { ok: false, status, kind: "safety" };
+  if (!text.trim()) return { ok: false, status, kind: "empty" };
   return { ok: true, text, status };
 }
 
@@ -124,18 +133,26 @@ export async function transcribePdf(base64: string, timeoutMs = 35000): Promise<
       },
     ],
   };
-  try {
-    const first = await postJson(config.extractModel, body, timeoutMs, config.key);
-    if (first.status >= 500) {
-      const retried = await postJson(config.extractModel, body, timeoutMs, config.key);
-      return settle(retried.status, retried.json);
-    }
-    return settle(first.status, first.json);
-  } catch (error) {
-    const name = error instanceof Error ? error.name : "";
-    if (name === "TimeoutError" || name === "AbortError") return { ok: false, status: 504, kind: "timeout" };
-    return { ok: false, status: 502, kind: "http" };
-  }
+  const first = await postJson(config.extractModel, body, Math.min(timeoutMs, 25_000), config.key);
+  return settle(first.status, first.json);
+}
+
+export async function pingGemini(timeoutMs = 8000): Promise<number> {
+  const config = llmConfig();
+  if (!config.live) return 0;
+  const result = await postJson(
+    config.model,
+    {
+      contents: [{ role: "user", parts: [{ text: "Reply with the single word ok." }] }],
+      generationConfig: {
+        maxOutputTokens: 16,
+        thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },
+      },
+    },
+    timeoutMs,
+    config.key,
+  );
+  return result.status;
 }
 
 export async function askScreenHint(excerpt: string): Promise<{ nda: boolean; structure: "mutual" | "unilateral" | "unknown" } | null> {

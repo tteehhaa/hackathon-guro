@@ -122,4 +122,5 @@ export type ReviewBody = {
   summaryByRole: Record<Role, Summary>;
   notices: string[];
   rulesVersion: string;
+  errorCode: string | null;
 };

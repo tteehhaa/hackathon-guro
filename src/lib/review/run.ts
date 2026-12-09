@@ -3,7 +3,8 @@ import { maskText } from "../privacy/mask";
 import { chunkDocument, type Chunk } from "./chunk";
 import { docHash, reviewKey } from "./fingerprint";
 import { normalizeText } from "./normalize";
-import { generateReview } from "./llm";
+import { errorCodeFor, generateReview, type LlmFailure } from "./llm";
+import { REVIEW_DEADLINE_MS, groupCountFor, splitGroups } from "./budget";
 import { findingsFromRules, summarize } from "./rules-lite";
 import { confidentialityChunks } from "../screen";
 import { parseModelJson, validateAiFindings } from "./validate";
@@ -53,6 +54,7 @@ function pack(
   model: string,
   notices: string[],
   confidentialityOnly: boolean,
+  errorCode: string | null = null,
 ): ReviewBody {
   const sorted = [...findings].sort((a, b) => a.clause_id - b.clause_id || a.issue_type.localeCompare(b.issue_type));
   const hash = docHash(text);
@@ -79,6 +81,7 @@ function pack(
     },
     notices,
     rulesVersion: RULES_VERSION,
+    errorCode,
   };
 }
 
@@ -92,77 +95,114 @@ function rulesBody(
   model: string,
   confidentialityOnly: boolean,
   extraNotices: string[] = [],
+  errorCode: string | null = null,
 ) {
   const ruled = findingsFromRules(text, role, source, confidentialityOnly);
-  return pack(text, role, purpose, ruled.chunks, ruled.findings, mode, modeLabel, model, [...ruled.notices, ...extraNotices], confidentialityOnly);
+  return pack(
+    text,
+    role,
+    purpose,
+    ruled.chunks,
+    ruled.findings,
+    mode,
+    modeLabel,
+    model,
+    [...ruled.notices, ...extraNotices],
+    confidentialityOnly,
+    errorCode,
+  );
 }
 
-async function liveReview(text: string, role: Role, purpose: Purpose, confidentialityOnly: boolean): Promise<ReviewBody> {
+function fallbackBody(
+  text: string,
+  role: Role,
+  purpose: Purpose,
+  confidentialityOnly: boolean,
+  errorCode: string,
+) {
+  const limited = errorCode === "rate_limited";
+  return rulesBody(
+    text,
+    role,
+    purpose,
+    "rules",
+    "fallback",
+    limited ? "규칙 판단 (AI 한도 초과)" : "규칙 판단",
+    llmConfig().model,
+    confidentialityOnly,
+    [limited ? "AI 사용량 한도로 규칙 판정으로 대체했습니다" : "규칙 판정으로 대신 보여 드렸어요."],
+    errorCode,
+  );
+}
+
+async function liveReview(
+  text: string,
+  role: Role,
+  purpose: Purpose,
+  confidentialityOnly: boolean,
+  signal: AbortSignal,
+): Promise<ReviewBody> {
+  const started = Date.now();
+  const remaining = () => REVIEW_DEADLINE_MS - (Date.now() - started);
   const chunks = selectChunks(text, confidentialityOnly);
   const { map, sent } = maskedChunks(chunks);
   const notices = [...findingsFromRules(text, role, "rules", confidentialityOnly).notices];
-  const fill = (ai: Finding[], label: string, mode: ReviewBody["mode"]) => {
-    const have = new Set(ai.map((finding) => finding.clause_id));
-    const rules = findingsFromRules(text, role, "rules", confidentialityOnly).findings.filter((finding) => !have.has(finding.clause_id));
-    const mixed = rules.length > 0;
-    return pack(
-      text,
-      role,
-      purpose,
-      chunks,
-      [...ai, ...rules],
-      mixed ? "mixed" : mode,
-      mixed ? "일부 규칙 판정" : label,
-      llmConfig().model,
-      mixed ? [...notices, "일부 조항은 규칙 판정으로 대체되었습니다"] : notices,
-      confidentialityOnly,
-    );
-  };
-
-  const first = await generateReview(role, sent, 35000);
-  if (!first.ok && first.kind === "rate") {
-    return rulesBody(text, role, purpose, "rules", "fallback", "규칙 판단 (AI 한도 초과)", llmConfig().model, confidentialityOnly, [
-      "AI 사용량 한도로 규칙 판정으로 대체했습니다",
-    ]);
-  }
   const accept = (textOut: string) => {
     try {
-      const validated = validateAiFindings(parseModelJson(textOut), chunks, map, role);
-      return validated;
+      return validateAiFindings(parseModelJson(textOut), chunks, map, role);
     } catch {
       return null;
     }
   };
-  if (first.ok) {
-    const validated = accept(first.text);
-    if (validated && validated.covered >= chunks.length / 2) return fill(validated.findings, "AI 검토 — 사람 확인 전", "live");
+  const groups = splitGroups(sent, groupCountFor(sent.length));
+  const callGroup = (group: Chunk[]) => {
+    const budget = Math.min(20_000, remaining() - 2500);
+    if (signal.aborted || budget < 4000) return Promise.resolve({ ok: false as const, status: 504, kind: "timeout" as const });
+    return generateReview(role, group, budget, signal);
+  };
+  let results = await Promise.all(groups.map((group) => callGroup(group)));
+  const retryAt = results.flatMap((result, index) => (!result.ok && result.kind === "http" && result.status >= 500 ? [index] : []));
+  if (retryAt.length > 0 && remaining() > 12_000 && !signal.aborted) {
+    const retried = await Promise.all(retryAt.map((index) => callGroup(groups[index] ?? [])));
+    results = results.slice();
+    retryAt.forEach((index, offset) => {
+      const next = retried[offset];
+      if (next) results[index] = next;
+    });
   }
-
-  const groups: Chunk[][] = [];
-  for (let index = 0; index < sent.length; index += 10) groups.push(sent.slice(index, index + 10));
   const merged: Finding[] = [];
-  let any = false;
-  for (let index = 0; index < groups.length; index += 1) {
-    if (index > 0) await sleep(500);
-    const group = groups[index] ?? [];
-    const result = await generateReview(role, group, 15000);
-    if (!result.ok && result.kind === "rate") {
-      return rulesBody(text, role, purpose, "rules", "fallback", "규칙 판단 (AI 한도 초과)", llmConfig().model, confidentialityOnly, [
-        "AI 사용량 한도로 규칙 판정으로 대체했습니다",
-      ]);
+  let failure: LlmFailure | null = null;
+  for (const result of results) {
+    if (!result.ok) {
+      failure = failure ?? result;
+      continue;
     }
-    if (!result.ok) continue;
     const validated = accept(result.text);
-    if (!validated || validated.findings.length === 0) continue;
-    any = true;
+    if (!validated) {
+      failure = failure ?? { ok: false, status: 200, kind: "parse" };
+      continue;
+    }
     merged.push(...validated.findings);
   }
-  if (!any) {
-    return rulesBody(text, role, purpose, "rules", "fallback", "규칙 판단", llmConfig().model, confidentialityOnly, [
-      "AI 응답 실패 — 규칙 판정으로 대체",
-    ]);
+  if (merged.length === 0) {
+    return fallbackBody(text, role, purpose, confidentialityOnly, failure ? errorCodeFor(failure) : "empty");
   }
-  return fill(merged, "AI 검토 — 사람 확인 전", "live");
+  const have = new Set(merged.map((finding) => finding.clause_id));
+  const rules = findingsFromRules(text, role, "rules", confidentialityOnly).findings.filter((finding) => !have.has(finding.clause_id));
+  const mixed = rules.length > 0;
+  return pack(
+    text,
+    role,
+    purpose,
+    chunks,
+    [...merged, ...rules],
+    mixed ? "mixed" : "live",
+    mixed ? "일부 규칙 판정" : "AI 검토 — 사람 확인 전",
+    llmConfig().model,
+    mixed ? [...notices, "일부 조항은 규칙 판정으로 대체되었습니다"] : notices,
+    confidentialityOnly,
+    failure ? errorCodeFor(failure) : null,
+  );
 }
 
 export async function reviewDocument(input: {
@@ -178,22 +218,36 @@ export async function reviewDocument(input: {
   const key = `${reviewKey(docHash(text), input.role, PROMPT_VERSION, model)}${input.confidentialityOnly ? ":clause" : ""}`;
   const existing = inflight.get(key);
   if (existing) {
-    const body = await existing;
-    return { ...body, deduped: true, purpose: input.purpose };
+    const winner = await Promise.race([
+      existing.then((body) => ({ done: true as const, body })),
+      sleep(REVIEW_DEADLINE_MS).then(() => ({ done: false as const })),
+    ]);
+    if (winner.done) return { ...winner.body, deduped: true, purpose: input.purpose };
+    return fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout");
   }
+  const controller = new AbortController();
+  const killer = setTimeout(() => controller.abort(), REVIEW_DEADLINE_MS);
   const job = (async () => {
-    if (input.prepared) {
-      return rulesBody(text, input.role, input.purpose, "prepared", "mock", "미리 만든 결과", "mock", input.confidentialityOnly);
+    try {
+      if (input.prepared) {
+        return rulesBody(text, input.role, input.purpose, "prepared", "mock", "미리 만든 결과", "mock", input.confidentialityOnly);
+      }
+      if (!config.live) {
+        return rulesBody(text, input.role, input.purpose, "rules", "mock", "규칙 판정", "mock", input.confidentialityOnly);
+      }
+      return await Promise.race([
+        liveReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal),
+        sleep(REVIEW_DEADLINE_MS).then(() => fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout")),
+      ]);
+    } catch {
+      return fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "http");
     }
-    if (!config.live) {
-      return rulesBody(text, input.role, input.purpose, "rules", "mock", "규칙 판정", "mock", input.confidentialityOnly);
-    }
-    return liveReview(text, input.role, input.purpose, input.confidentialityOnly);
   })();
   inflight.set(key, job);
   try {
     return await job;
   } finally {
+    clearTimeout(killer);
     inflight.delete(key);
   }
 }
