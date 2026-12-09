@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { DocScanArt, PasteIcon, SampleIcon, ShieldIcon, UploadIcon } from "./illustrations";
 import { activateDraft } from "@/lib/client-store";
 import { MIN_CHARS } from "@/lib/types";
+import { visitorHeaders } from "@/lib/visitor";
 import { Shell } from "./shell";
 
 type Status = { llm: "live" | "mock"; pdf: boolean };
@@ -14,6 +15,64 @@ const OTHER_SAMPLES = [
   { id: "sales", label: "매매계약" },
   { id: "msa", label: "용역계약" },
 ] as const;
+
+function EmailOptIn() {
+  const [email, setEmail] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [message, setMessage] = useState("");
+
+  async function save() {
+    setState("saving");
+    setMessage("");
+    try {
+      const response = await fetch("/api/visitor", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...visitorHeaders() },
+        body: JSON.stringify({ email, consent: agree }),
+      });
+      const body = (await response.json()) as { error?: { message: string } };
+      if (!response.ok) {
+        setState("error");
+        setMessage(body.error?.message ?? "저장하지 못했습니다.");
+        return;
+      }
+      setState("saved");
+    } catch {
+      setState("error");
+      setMessage("저장하지 못했습니다.");
+    }
+  }
+
+  if (state === "saved") {
+    return <p className="mt-6 rounded-[14px] border border-line bg-surface p-4 text-sm">이메일을 저장했습니다. 고맙습니다.</p>;
+  }
+  const ok = agree && email.includes("@");
+  return (
+    <section className="mt-6 rounded-[14px] border border-line bg-surface p-4" aria-label="이메일 남기기">
+      <p className="text-sm font-semibold">이메일 남기기 (선택)</p>
+      <p className="mt-1 text-xs text-muted">새 기능 소식과 사용 의견 요청을 보내 드립니다. 남기지 않아도 모든 기능을 쓸 수 있습니다.</p>
+      <div className="mt-3 flex gap-2">
+        <input
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="name@company.com"
+          autoComplete="email"
+          className="min-w-0 flex-1 rounded-[8px] border border-line px-3 py-2 text-sm"
+        />
+        <button type="button" disabled={!ok || state === "saving"} onClick={() => void save()} className="rounded-[8px] bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+          {state === "saving" ? "저장 중" : "저장"}
+        </button>
+      </div>
+      <label className="mt-2 flex items-start gap-2 text-xs text-muted">
+        <input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5" />
+        <span>이메일 주소를 소식 안내 목적으로 수집·이용하는 데 동의합니다. 계약서 원문과 파일명은 이메일과 함께 저장하지 않습니다.</span>
+      </label>
+      {message ? <p className="mt-2 text-xs text-sig-red">{message}</p> : null}
+    </section>
+  );
+}
 
 export default function UploadForm() {
   const router = useRouter();
@@ -212,6 +271,7 @@ export default function UploadForm() {
       >
         {busy ? "확인 중" : "1차 검토 시작"}
       </button>
+      <EmailOptIn />
     </Shell>
   );
 }

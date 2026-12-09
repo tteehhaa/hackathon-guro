@@ -20,6 +20,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 - 실제 계약서·개인정보를 넣지 않는다. 샘플·테스트·문서는 가상 문서만 쓴다.
 - 원문·업로드 파일을 저장하지 않는다(no-store). 서버 저장소·DB·로그에 본문과 파일명을 남기지 않는다.
+- 사용자 정보는 동의한 이메일(선택)과 사용 횟수·결과 숫자만 저장한다(`Visitor`, `UsageEvent`). 관리자 화면 `/admin`은 `ADMIN_PASSWORD`로 보호한다.
 - 키는 환경 변수로만 읽는다(서버 코드에서만, `NEXT_PUBLIC_` 금지). 코드·문서·로그에 붙여 넣지 않고 `.env`를 열지 않는다.
 - 새 npm 패키지는 물어보지 않고 추가하지 않는다. Gemini는 SDK 없이 `fetch`로 호출한다.
 - UI에 이모지를 쓰지 않는다(신호등은 색 + 글자 + 모양).

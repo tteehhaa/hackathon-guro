@@ -1,5 +1,6 @@
 "use client";
 
+import { visitorHeaders } from "@/lib/visitor";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -49,7 +50,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
     const controller = new AbortController();
     void fetch("/api/screen", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...visitorHeaders() },
       body: JSON.stringify({ text: draft.text, consent: !draft.sampleId, sampleId: draft.sampleId }),
       signal: controller.signal,
     })
@@ -110,7 +111,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       }
       const response = await fetch("/api/review", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...visitorHeaders() },
         signal: controller.signal,
         body: JSON.stringify({ text: draft.text, role, purpose, sampleId: draft.sampleId, confidentialityOnly }),
       });

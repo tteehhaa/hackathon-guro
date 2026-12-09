@@ -1,5 +1,6 @@
 "use client";
 
+import { visitorHeaders } from "@/lib/visitor";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readResult, readScreenFor, saveCurrent, saveLast, saveResult, undoClause } from "@/lib/client-store";
@@ -220,7 +221,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     try {
       const response = await fetch("/api/review", {
         method: "POST",
-        headers: { "content-type": "application/json", "Idempotency-Key": keyFor(body.reviewKey, role) },
+        headers: { "content-type": "application/json", "Idempotency-Key": keyFor(body.reviewKey, role), ...visitorHeaders() },
         signal: controller.signal,
         body: JSON.stringify({
           text: draft.text,

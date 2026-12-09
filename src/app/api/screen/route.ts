@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { llmConfig } from "@/lib/config";
+import { recordUsage } from "@/lib/usage";
 import { askScreenHint } from "@/lib/review/llm";
 import { apiError, json, logRoute } from "@/lib/http";
 import { isExactSample } from "@/lib/samples";
@@ -32,6 +34,15 @@ export async function POST(request: Request) {
       report.actions = hint.nda ? ["proceed"] : report.confidentialityClauseOnly ? ["review_confidentiality_only", "stop"] : ["stop"];
     }
   }
+  after(() =>
+    recordUsage(request, {
+      kind: "screen",
+      sample: Boolean(sampleId),
+      chars: text.length,
+      verdict: report.isNda.verdict,
+      structure: report.partyStructure,
+    }),
+  );
   logRoute({ route: "screen", ok: true, mode: report.isNda.verdict, chars: text.length, ms: Date.now() - started });
   return json(report);
 }

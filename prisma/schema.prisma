@@ -110,3 +110,43 @@ model AnalysisHumanRevision {
 
   @@index([ownerId, analysisId])
 }
+
+// ---- Visitors and usage (admin view). Never stores contract text or file names. ----
+
+/// One browser. The id is a random value kept in the visitor's localStorage.
+model Visitor {
+  id             String       @id
+  /// Opt-in only: stored when the visitor gives an email and ticks the consent box.
+  email          String?
+  emailConsentAt DateTime?
+  userAgent      String?
+  screenCount    Int          @default(0)
+  reviewCount    Int          @default(0)
+  firstSeenAt    DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+  events         UsageEvent[]
+
+  @@index([lastSeenAt])
+}
+
+/// One screen or review call: settings and outcome counts only.
+model UsageEvent {
+  id        String   @id @default(cuid())
+  visitorId String
+  visitor   Visitor  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  kind      String
+  sample    Boolean  @default(false)
+  chars     Int?
+  verdict   String?
+  structure String?
+  role      String?
+  purpose   String?
+  mode      String?
+  red       Int?
+  yellow    Int?
+  green     Int?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([visitorId])
+}

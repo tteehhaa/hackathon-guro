@@ -107,7 +107,8 @@ prisma.config.ts     # Prisma 설정 (DATABASE_URL, seed 명령)
 src/
   app/
     page.tsx         # 예시: Suspense 안에서 DB 조회 + Server Action
-    api/users/       # 예시: REST API (GET, POST)
+    api/visitor/     # 선택 이메일 저장 (동의한 경우만)
+    admin/           # 관리자 화면 (ADMIN_PASSWORD로 보호)
   lib/prisma.ts      # PrismaClient 싱글톤 (pg 어댑터)
   generated/prisma/  # 생성된 클라이언트 (gitignore)
 ```
@@ -118,7 +119,9 @@ src/
 
 ## Vercel 배포
 
-**DB 없이도 배포됩니다.** `DATABASE_URL`이 없으면 마이그레이션을 건너뛰고, 홈 화면은 "Database not connected" 안내를, `/api/users`는 503을 반환합니다. DB를 붙일 때:
+**관리자 화면:** `/admin`. Vercel 환경 변수에 `ADMIN_PASSWORD`를 넣어야 열립니다. 방문 브라우저(무작위 id), 동의하고 남긴 이메일, 1차 판단·검토 횟수와 결과 숫자만 보입니다. 계약서 원문과 파일명은 저장하지 않습니다.
+
+**DB 없이도 배포됩니다.** `DATABASE_URL`이 없으면 마이그레이션을 건너뛰고, 사용 기록과 이메일 저장을 건너뜁니다. DB를 붙일 때:
 
 
 1. Vercel 프로젝트 → **Storage** → Postgres 추가 (Neon 또는 Prisma Postgres) → 프로젝트에 연결. `DATABASE_URL`이 자동으로 설정됩니다.

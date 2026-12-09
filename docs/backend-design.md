@@ -1,6 +1,6 @@
 # 백엔드 설계 — NDA Brief · `docs/backend-design.md`
 이 저장소(Next.js 16.5.1, `src/app` 구조, Tailwind 4, Prisma 7 선택 사항) 기준 최종 설계. 경로: 앱 코드는 `src/app/`·`src/lib/`, 기준 데이터는 저장소 루트 `data/`.
-**DB(Prisma)는 검토 데이터에 쓰지 않습니다**(저장 안 함 약속). 기존 `User`/`Post` 예시와 `src/app/api/users`는 그대로 두거나 나중에 지워도 됩니다. DB 없이도 배포됩니다.
+**DB(Prisma)는 검토 데이터에 쓰지 않습니다**(저장 안 함 약속). `Visitor`/`UsageEvent` 표에는 무작위 방문자 id, 동의한 이메일, 사용 횟수와 결과 숫자만 저장합니다(원문·파일명 없음). `/admin`에서 봅니다. 템플릿 예시 `/api/users`는 삭제했습니다. DB 없이도 배포됩니다.
 AI는 Google Gemini API(`generateContent`)를 **fetch로 직접 호출**합니다(새 패키지 0). 근거 문서: https://ai.google.dev/gemini-api/docs/models · .../pricing · .../rate-limits · https://aistudio.google.com/docs/structured-output.md?generate-content=true · .../document-processing.md?generate-content=true · .../terms.md
 기준 규칙: 새 패키지 금지(`AGENTS.md`), 키는 서버 환경 변수로만, 원문 비저장. 못 확인한 값은 **확인 필요**로 표시.
 

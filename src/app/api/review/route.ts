@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { llmConfig } from "@/lib/config";
+import { recordUsage } from "@/lib/usage";
 import { apiError, json, logRoute } from "@/lib/http";
 import { findPersonalInfo } from "@/lib/privacy/personal";
 import { reviewDocument } from "@/lib/review/run";
@@ -45,6 +47,19 @@ export async function POST(request: Request) {
     prepared,
     confidentialityOnly: body.confidentialityOnly === true,
   });
+  after(() =>
+    recordUsage(request, {
+      kind: "review",
+      sample: prepared,
+      chars: text.length,
+      role: result.role,
+      purpose: result.purpose,
+      mode: result.mode,
+      red: result.summary.red,
+      yellow: result.summary.yellow,
+      green: result.summary.green,
+    }),
+  );
   logRoute({ route: "review", ok: true, mode: result.mode, chars: text.length, ms: Date.now() - started, deduped: result.deduped });
   return json(result);
 }
