@@ -203,20 +203,20 @@ export function screenDocument(input: string): ScreenReport {
   let confidentialityClauseOnly = false;
   let contractType: string | null = hardType;
 
+  const markerHits = ["C1", "C2", "C3", "C6"].filter((id) => byId.has(id)).length;
+  const contentNda = (title && markerHits >= 2) || (!title && markerHits >= 3 && !hardType);
+
   if (hardType) {
     verdict = "not_nda";
     decidedBy = "hard_rule";
     confidentialityClauseOnly = coreFound >= 3;
-  } else if (coexist && !title) {
+  } else if (coexist && !title && !contentNda) {
     verdict = "not_nda";
     decidedBy = "coexist_rule";
     confidentialityClauseOnly = true;
     contractType = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  } else if (score >= screenFeatures.thresholds.nda) {
+  } else if (contentNda) {
     verdict = "nda";
-    decidedBy = "score";
-  } else if (score >= screenFeatures.thresholds.ambiguous) {
-    verdict = "ambiguous";
     decidedBy = "score";
   } else {
     verdict = "not_nda";
@@ -232,7 +232,6 @@ export function screenDocument(input: string): ScreenReport {
     .map((item) => ({ item: item.id, label: item.label }));
   const actions: string[] = [];
   if (verdict === "nda") actions.push("proceed");
-  else if (verdict === "ambiguous") actions.push("proceed_as_nda");
   else {
     if (confidentialityClauseOnly) actions.push("review_confidentiality_only");
     actions.push("stop");
@@ -264,7 +263,7 @@ export function screenDocument(input: string): ScreenReport {
     decisiveSignals: signals,
     contractTypeGuess: {
       type: verdict === "nda" ? null : contractType,
-      label: verdict === "nda" ? null : (typeMeta?.label ?? (contractType ? null : "계약 유형을 판단하지 못했어요")),
+      label: verdict === "nda" ? null : (typeMeta?.label ?? "NDA가 아닙니다. NDA만 검토합니다."),
     },
     partyStructure: structure,
     estimatedRole: estimatedRole(structure),

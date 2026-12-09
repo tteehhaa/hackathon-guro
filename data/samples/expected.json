@@ -282,7 +282,7 @@
       "verdict": "not_nda",
       "decidedBy": "hard_rule",
       "contractTypeGuess": "sale",
-      "label": "매매계약으로 보여요",
+      "label": "매매계약서입니다. NDA만 검토합니다.",
       "ndaTitle": false,
       "decisiveSignals": [
         "price",
@@ -310,7 +310,7 @@
       "verdict": "not_nda",
       "decidedBy": "hard_rule",
       "contractTypeGuess": "service",
-      "label": "용역계약으로 보여요",
+      "label": "용역계약서입니다. NDA만 검토합니다.",
       "ndaTitle": false,
       "decisiveSignals": [
         "scope_of_services",

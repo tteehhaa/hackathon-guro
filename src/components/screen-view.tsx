@@ -21,14 +21,14 @@ const MISSING_SHORT: Record<string, string> = {
 
 function headline(report: ScreenReport) {
   const core = `핵심 조항 ${report.coreClauses.found}/${report.coreClauses.total}`;
-  if (report.isNda.verdict === "not_nda") return report.contractTypeGuess.label ?? "NDA로 보이지 않아요";
-  const who = report.partyStructure === "mutual" ? "쌍방" : report.partyStructure === "unilateral" ? "일방" : "구조가 불명확한";
+  if (report.isNda.verdict === "not_nda") return report.contractTypeGuess.label ?? "NDA가 아닙니다. NDA만 검토합니다.";
+  const who = report.partyStructure === "mutual" ? "쌍방 " : report.partyStructure === "unilateral" ? "일방 " : "";
   const checklist = report.missing.map((item) => MISSING_SHORT[item.item] ?? item.label);
   const other = report.coreClauses.items.filter((item) => !item.found).map((item) => item.name);
   const gap = checklist.length ? checklist : other;
-  const gapText = gap.length ? ` · 빠진 조항 ${gap.length} (${gap.join(", ")})` : "";
-  if (report.isNda.verdict === "ambiguous") return `NDA인지 애매해요 · ${core}${gapText}`;
-  return `${who} NDA로 보여요 · ${core}${gapText}`;
+  const gapText = gap.length ? ` 빠진 조항 ${gap.length}건 (${gap.join(", ")}).` : "";
+  if (report.isNda.verdict === "ambiguous") return `NDA 여부가 불분명합니다. ${core}.${gapText}`;
+  return `${who}NDA입니다. ${core}.${gapText}`;
 }
 
 function locate(text: string, quote: string) {
@@ -65,7 +65,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       .then(async (response) => {
         const body = (await response.json()) as ScreenReport & { error?: { message: string } };
         if (!response.ok) {
-          setError(body.error?.message ?? "1차 판단을 만들지 못했어요.");
+          setError(body.error?.message ?? "1차 판단을 만들지 못했습니다.");
           return;
         }
         setReport(body);
@@ -74,7 +74,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       })
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
-        setError("1차 판단을 만들지 못했어요.");
+        setError("1차 판단을 만들지 못했습니다.");
       });
     return () => controller.abort();
   }, [draft]);
@@ -109,18 +109,18 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       try {
         body = JSON.parse(raw) as ReviewBody & { error?: { message: string; code?: string } };
       } catch {
-        setError("응답을 읽지 못했어요.");
+        setError("응답을 읽지 못했습니다.");
         return;
       }
       if (!response.ok || !body?.findings) {
-        setError(body?.error?.message ?? "검토를 시작하지 못했어요.");
+        setError(body?.error?.message ?? "검토를 시작하지 못했습니다.");
         return;
       }
       saveCurrent(body);
       const doc = sessionStorage.getItem("nda-signal:active") ?? "";
       router.push(doc ? `/review?doc=${doc}` : "/review");
     } catch {
-      if (!cancelRequested.current) setError("검토가 시간 안에 끝나지 않았어요. 다시 시도해 주세요.");
+      if (!cancelRequested.current) setError("검토가 시간 안에 끝나지 않았습니다. 다시 시도합니다.");
     } finally {
       window.clearTimeout(timer);
       reviewAbort.current = null;
@@ -137,7 +137,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   if (!draft?.text) {
     return (
       <Shell step={2} wide>
-        <p className="text-sm text-muted">올릴 글이 없어요.</p>
+        <p className="text-sm text-muted">올릴 글이 없습니다.</p>
         <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
       </Shell>
     );
@@ -155,7 +155,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   if (!report) {
     return (
       <Shell step={2} wide>
-        <p className="text-sm text-muted">{error || "규칙으로 읽고 있어요."}</p>
+        <p className="text-sm text-muted">{error || "규칙으로 확인 중입니다."}</p>
         {error ? <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link> : null}
       </Shell>
     );
@@ -168,12 +168,9 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
 
   const reportPane = (
     <div className="pane rounded-[10px] border border-line bg-surface p-4">
-      <p className="text-[12px] font-medium leading-[18px] text-muted">규칙 기반 1차 판단 · AI 비용 없음 · 규칙 판단</p>
-      {report.optionalAiUsed ? <p className="mt-1 text-xs">AI 보조 판단 — 사람 확인 전</p> : null}
+      <p className="text-[12px] font-medium leading-[18px] text-muted">규칙 판단</p>
+      {report.optionalAiUsed ? <p className="mt-1 text-xs">AI 초안 — 사람 확인 전</p> : null}
       <h1 className="mt-3 text-[20px] font-semibold leading-7">{headline(report)}</h1>
-      <p className="mt-2 text-sm text-muted">
-        점수 {report.isNda.score} · 신뢰도 {report.isNda.confidence === "high" ? "높음" : report.isNda.confidence === "low" ? "낮음" : "보통"}
-      </p>
       <p className="mt-3 text-sm">NDA 아님 신호: {report.decisiveSignals.length ? "" : "없음"}</p>
       <ul className="mt-2 space-y-2">
         {report.decisiveSignals.map((signal) => (
@@ -187,7 +184,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       {showChoices ? (
         <div className="mt-5 space-y-3">
           <fieldset>
-            <legend className="text-sm font-medium">방향 {report.estimatedRole.needsConfirm && !forceNda ? "· 우리 회사 방향을 확인해 주세요" : ""}</legend>
+            <legend className="text-sm font-medium">방향 {report.estimatedRole.needsConfirm && !forceNda ? "· 당사 방향 확인" : ""}</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
                 <label key={value} className={`rounded-[6px] border px-2 py-2 text-center text-sm ${role === value ? "border-accent bg-bg" : "border-line"}`}>

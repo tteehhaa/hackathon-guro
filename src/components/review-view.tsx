@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readScreenFor, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
 import { CLIENT_REVIEW_TIMEOUT_MS } from "@/lib/review/budget";
 import { normalizeText } from "@/lib/review/normalize";
-import { decodeShare, encodeShare, shareFromReview, type SharePayload } from "@/lib/share";
+import { revisionLetter } from "@/lib/revision-letter";
+import { decodeShare, type SharePayload } from "@/lib/share";
+import { PrintReport } from "./print-report";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell, SignalMark } from "./shell";
 import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
@@ -72,6 +74,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Color | "all">("all");
   const [tab, setTab] = useState<"source" | "signals">("signals");
+  const [letterOpen, setLetterOpen] = useState(false);
+  const [toast, setToast] = useState(false);
 
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
@@ -194,7 +198,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       });
       const next = (await response.json()) as ReviewBody & { error?: { message: string } };
       if (!response.ok || !next.findings) {
-        setMessage(next.error?.message ?? "설명을 다시 가져오지 못했어요.");
+        setMessage(next.error?.message ?? "설명을 다시 가져오지 못했습니다.");
         return;
       }
       if (next.role !== role) return;
@@ -202,42 +206,20 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       saveCurrent(next);
       setConfirmed(confirmMap(next.docHash));
     } catch {
-      setMessage("설명을 다시 가져오지 못했어요.");
+      setMessage("설명을 다시 가져오지 못했습니다.");
     } finally {
       window.clearTimeout(timer);
       setBusy(false);
     }
   }
 
-  async function copyFixes() {
-    if (!body) return;
-    const lines = findings
-      .filter((finding) => finding.color === "red" || finding.color === "yellow")
-      .map((finding) => {
-        const chunk = body.chunks.find((item) => item.id === finding.clause_id);
-        const name = chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`;
-        const head = `${name} · ${COLOR_LABEL[finding.color]} · ${finding.issue}`;
-        if (purpose === "amend") return `${head}\n상대에게 보낼 수정 문구: ${finding.suggestion}\n근거: ${finding.quote}`;
-        if (purpose === "report") return `${head}\n내부 보고용 한 줄: ${finding.reason}`;
-        return `${head}\n서명 전에 확인할 점: ${finding.reason}\n근거: ${finding.quote}`;
-      });
-    const text = [`NDA Brief · ${ROLE_LABEL[body.role]} · ${PURPOSE_LABEL[purpose]}`, ...lines, "법률 자문이 아닌 검토 보조"].join("\n\n");
-    await navigator.clipboard.writeText(text);
-    setMessage("수정 요청 목록을 복사했어요.");
-  }
+  const letter = useMemo(() => (body ? revisionLetter({ findings, chunks: body.chunks }) : null), [body, findings]);
 
-  async function makeShare() {
-    if (!body) return;
-    const payload = shareFromReview(body, screen, purpose);
-    const encoded = await encodeShare(payload);
-    const url = `${window.location.origin}/review#${encoded.token}`;
-    if (url.length > 2000) {
-      await copyFixes();
-      setMessage("링크가 길어 복사로 대신합니다. 받는 사람은 원문을 볼 수 없어요.");
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-    setMessage("공유 링크를 복사했어요. 받는 사람은 원문을 볼 수 없어요.");
+  async function copyLetter() {
+    if (!letter) return;
+    await navigator.clipboard.writeText(letter);
+    setToast(true);
+    window.setTimeout(() => setToast(false), 2400);
   }
 
   if (share) return <ShareView payload={share} />;
@@ -245,7 +227,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
   if (!body) {
     return (
       <Shell step={3} wide>
-        <p className="text-sm">{message || "보여줄 검토 결과가 없어요."}</p>
+        <p className="text-sm">{message || "보여줄 검토 결과가 없습니다."}</p>
         <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
       </Shell>
     );
@@ -302,7 +284,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             </button>
             {open ? (
               <div className="card-expand mt-2 space-y-2 text-sm leading-[22px]">
-                {finding.color === "review" ? <p>원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항입니다. 사람이 직접 확인해 주세요.</p> : null}
+                {finding.color === "review" ? <p>원문 근거가 없거나 판단이 어려운 조항입니다.</p> : null}
                 <p>{purpose === "report" ? finding.reason : purpose === "amend" ? null : finding.reason}</p>
                 <p className="text-[12px] font-medium">{purpose === "amend" ? "상대에게 보낼 수정 문구" : purpose === "report" ? "내부 보고용 한 줄" : "서명 전에 확인할 점"}</p>
                 {purpose !== "report" && finding.suggestion && finding.suggestion !== "No change suggested." ? <p>{finding.suggestion}</p> : null}
@@ -343,6 +325,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
 
   return (
     <Shell step={3} wide>
+      <div className="no-print">
       <div className="mb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="summary-in text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
@@ -370,13 +353,11 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           </label>
           <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
           <span className="rounded-full border border-line px-2 py-0.5 text-[12px]">{body.modeLabel}</span>
-          {body.mode === "fallback" ? <span className="text-sm">규칙 판정으로 대신 보여 드렸어요.</span> : null}
-          {body.errorCode ? <span className="text-[11px] text-muted">코드 {body.errorCode}</span> : null}
+          {body.mode === "fallback" ? <span className="text-sm">규칙 판정입니다.</span> : null}
         </div>
         {body.confidentialityOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
         {compare ? <p className="mt-1 text-sm text-muted">지난번 NDA와 비교: {compare}</p> : null}
-        {busy ? <p className="mt-1 text-xs text-muted">방향을 바꿔 설명을 다시 작성하는 중</p> : null}
-        <p className="mt-1 text-[12px] text-muted">판단 보류 = 원문에서 근거 문구를 찾지 못했거나 판단이 어려운 조항. 사람이 직접 확인합니다.</p>
+        {busy ? <p className="mt-1 text-xs text-muted">방향을 다시 적용합니다.</p> : null}
       </div>
       <div className="no-print mb-3 flex gap-2 md:hidden">
         <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "source" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("source")}>원문</button>
@@ -400,7 +381,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             />
           ) : (
             <div className="rounded-[10px] border border-line bg-surface p-4 text-sm">
-              <p>원문을 다시 불러올 수 없어요. 문서를 다시 올려 주세요.</p>
+              <p>원문을 다시 불러오지 못했습니다. 문서를 다시 올립니다.</p>
               <Link href="/" className="mt-3 inline-block underline">처음으로</Link>
             </div>
           )}
@@ -414,17 +395,22 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         <div className={tab === "signals" ? "block" : "hidden md:block"}>{signalPane}</div>
       </div>
       <div className="no-print mt-4 flex flex-wrap items-center gap-3 text-sm">
-        <button type="button" onClick={() => void copyFixes()} className="rounded-[6px] border border-line bg-surface px-3 py-2">수정 요청 목록 복사</button>
-        <button type="button" onClick={() => void makeShare()} className="rounded-[6px] border border-line bg-surface px-3 py-2">공유 링크</button>
+        <button
+          type="button"
+          disabled={!letter}
+          onClick={() => setLetterOpen(true)}
+          className="rounded-[6px] bg-accent px-3 py-2 font-semibold text-white disabled:border disabled:border-line disabled:bg-surface disabled:font-normal disabled:text-muted"
+        >
+          {letter ? "수정 요청서 복사" : "수정 요청 사항 없음"}
+        </button>
         <button type="button" onClick={() => window.print()} className="rounded-[6px] border border-line bg-surface px-3 py-2">인쇄</button>
         <button type="button" disabled className="text-xs text-muted">변호사 검토 연결 · 준비 중 (v2)</button>
-        <span className="text-xs text-muted">받는 사람은 원문을 볼 수 없어요</span>
         <button
           type="button"
           className="text-sm text-muted underline"
           onClick={() => {
             clearRecords();
-            setMessage("내 기기의 기록을 지웠어요.");
+            setMessage("이 기기의 기록을 지웠습니다.");
             setBody(null);
             setConfirmed({});
           }}
@@ -435,6 +421,21 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       {message ? <p className="mt-2 text-sm">{message}</p> : null}
       {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
       <p className="mt-4 text-[11px] text-muted">검토 키 {body.reviewKey} · {body.promptVersion} · {body.model} · {body.rulesVersion}</p>
+      </div>
+      {letterOpen && letter ? (
+        <div className="no-print fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-label="수정 요청서">
+          <div className="max-h-[80vh] w-full max-w-lg overflow-auto rounded-[12px] border border-line bg-surface p-4">
+            <h2 className="text-sm font-semibold">수정 요청서</h2>
+            <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-6">{letter}</pre>
+            <div className="mt-4 flex gap-2">
+              <button type="button" className="rounded-[6px] bg-accent px-3 py-2 text-sm font-semibold text-white" onClick={() => void copyLetter()}>복사</button>
+              <button type="button" className="rounded-[6px] border border-line px-3 py-2 text-sm" onClick={() => setLetterOpen(false)}>닫기</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {toast ? <p className="no-print fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-[8px] bg-accent px-3 py-2 text-sm text-white">복사했습니다</p> : null}
+      <PrintReport text={sourceText} chunks={body.chunks} findings={findings} role={body.role} purpose={purpose} summary={body.summary} />
     </Shell>
   );
 }

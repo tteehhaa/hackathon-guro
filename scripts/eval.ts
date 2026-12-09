@@ -106,6 +106,28 @@ for (const file of files) {
   check(`${file} colors`, colorsOk, colorNotes.join("; ") || `${spec.clauses.length} clauses`);
 }
 
+function plainPaste(text: string) {
+  return text.replace(/^#+\s+.*\n/gm, "").replace(/^Article \d+\.[^\n]*\n/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const msaPlain = plainPaste(readFileSync(new URL("../data/samples/msa-with-confidentiality.md", import.meta.url), "utf8"));
+const msaPlainReport = screenDocument(msaPlain);
+check(
+  "pasted service contract",
+  msaPlainReport.isNda.verdict === "not_nda" &&
+    msaPlainReport.contractTypeGuess.label === "용역계약서입니다. NDA만 검토합니다." &&
+    msaPlainReport.clauseCount > 1,
+  `verdict=${msaPlainReport.isNda.verdict} label=${msaPlainReport.contractTypeGuess.label} clauses=${msaPlainReport.clauseCount} signals=${msaPlainReport.decisiveSignals.map((signal) => signal.signal).join(",")}`,
+);
+
+const toxicPlain = plainPaste(readFileSync(new URL("../data/samples/nda-toxic.md", import.meta.url), "utf8"));
+const toxicPlainReport = screenDocument(toxicPlain);
+check(
+  "pasted unnumbered nda",
+  toxicPlainReport.isNda.verdict === "nda" && toxicPlainReport.clauseCount > 1 && !toxicPlainReport.contractTypeGuess.label?.includes("구조"),
+  `verdict=${toxicPlainReport.isNda.verdict} clauses=${toxicPlainReport.clauseCount}`,
+);
+
 try {
   runFatalTests();
   check("fatal + docx + fingerprint", true, "I2 I3 I7 and four fatal names");

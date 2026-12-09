@@ -130,7 +130,7 @@ function fallbackBody(
     limited ? "규칙 판단 (AI 한도 초과)" : "규칙 판단",
     llmConfig().model,
     confidentialityOnly,
-    [limited ? "AI 사용량 한도로 규칙 판정으로 대체했습니다" : "규칙 판정으로 대신 보여 드렸어요."],
+    [limited ? "사용량 한도로 규칙 판정입니다." : "규칙 판정입니다."],
     errorCode,
   );
 }
@@ -197,7 +197,7 @@ async function liveReview(
     chunks,
     [...merged, ...rules],
     mixed ? "mixed" : "live",
-    mixed ? "일부 규칙 판정" : "AI 검토 — 사람 확인 전",
+    mixed ? "일부 규칙 판정" : "AI 초안 — 사람 확인 전",
     llmConfig().model,
     mixed ? [...notices, "일부 조항은 규칙 판정으로 대체되었습니다"] : notices,
     confidentialityOnly,

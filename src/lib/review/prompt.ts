@@ -17,7 +17,7 @@ export function userPrompt(role: Role, chunks: Chunk[]): string {
   const body = chunks
     .map((chunk) => `<clause id="${chunk.id}" number="${chunk.number}">\n${chunk.text}\n</clause>`)
     .join("\n");
-  return `<our_role>${role}</our_role>\n<document>\n${body}\n</document>\n각 clause id마다 finding 하나씩. quote는 해당 clause에서 40자 이내로 그대로 복사. reason은 한국어 60자 이내. suggestion은 영문 120자 이내.`;
+  return `<our_role>${role}</our_role>\n<document>\n${body}\n</document>\n각 clause id마다 finding 하나씩. quote는 해당 clause에서 40자 이내로 그대로 복사. reason은 한국어 한 문장 40자 이내. suggestion은 한 문장.`;
 }
 
 export const FINDING_SCHEMA = {

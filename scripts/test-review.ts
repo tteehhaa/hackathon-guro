@@ -10,6 +10,7 @@ import { findPersonalInfo } from "../src/lib/privacy/personal";
 import { screenDocument } from "../src/lib/screen/index";
 import { shouldResetDocument } from "../src/lib/document-session";
 import { groupCountFor, splitGroups } from "../src/lib/review/budget";
+import { revisionLetter } from "../src/lib/revision-letter";
 
 function assert(condition: unknown, name: string) {
   if (!condition) throw new Error(name);
@@ -90,8 +91,19 @@ export function runFatalTests() {
   assert(fairReport.isNda.verdict === "nda", "fair는 NDA");
   assert(shouldResetDocument(docHash(fair), docHash(sales)), "문서가 바뀌면 이전 판단을 버림");
   assert(salesReport.isNda.verdict === "not_nda", "fair 다음 sales는 NDA 아님");
-  assert(salesReport.contractTypeGuess.label === "매매계약으로 보여요", "sales 결론은 매매계약");
+  assert(salesReport.contractTypeGuess.label === "매매계약서입니다. NDA만 검토합니다.", "sales 결론은 매매계약");
   assert(salesReport.partyStructure !== "unilateral", "sales를 일방 NDA로 두지 않음");
+  const letter = revisionLetter({ findings: once.findings, chunks: once.chunks });
+  assert(letter?.startsWith("보내주신 비밀유지계약서 검토 후 아래 조항의 수정을 요청드립니다."), "수정 요청서 시작");
+  assert(letter?.trimEnd().endsWith("검토 후 회신 부탁드립니다."), "수정 요청서 끝");
+  assert(Boolean(letter?.includes("현행:") && letter.includes("수정안:") && letter.includes("사유:") && letter.includes("제")), "수정 요청서 항목");
+  assert(!letter?.includes("법률 자문") && !letter?.includes("AI") && !letter?.includes("Ltd"), "수정 요청서에 면책·회사명 없음");
+  const reds = once.findings.filter((finding) => finding.color === "red").length;
+  const yellows = once.findings.filter((finding) => finding.color === "yellow").length;
+  assert((letter?.match(/^\d+\. /gm) ?? []).length === reds + yellows, "고위험 다음 주의만 포함");
+  assert(revisionLetter({ findings: once.findings.map((finding) => ({ ...finding, color: "green" })), chunks: once.chunks }) === null, "수정 요청 사항 없음");
+  for (const finding of once.findings) assert(finding.reason.length <= 40 && !finding.reason.includes("!"), "사유는 한 줄 40자");
+
   assert(groupCountFor(11) === 2, "11개 조항은 두 묶음");
   const groups = splitGroups([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 2);
   assert(groups.length === 2 && groups[0]?.length === 6 && groups[1]?.length === 5, "묶음은 병렬로 나뉨");

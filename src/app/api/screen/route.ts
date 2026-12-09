@@ -13,14 +13,14 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return apiError(400, "too_short", "글을 붙여 넣어 주세요.");
+    return apiError(400, "too_short", "글을 붙여 넣습니다.");
   }
   const text = typeof body.text === "string" ? body.text : "";
   const sampleId = typeof body.sampleId === "string" ? body.sampleId : undefined;
   const allowed = body.consent === true || isExactSample(sampleId, text);
-  if (!allowed) return apiError(400, "consent_required", "가상 또는 공개 문서만 올린다는 동의가 필요해요.");
-  if (text.trim().length < MIN_CHARS) return apiError(400, "too_short", "글이 너무 짧아요. 80자 이상 넣어 주세요.");
-  if (text.length > MAX_CHARS) return apiError(400, "too_long", "문서가 너무 길어요(12,000자 이하).");
+  if (!allowed) return apiError(400, "consent_required", "가상 또는 공개 문서만 올린다는 동의가 필요합니다.");
+  if (text.trim().length < MIN_CHARS) return apiError(400, "too_short", "글이 짧습니다. 80자 이상이 필요합니다.");
+  if (text.length > MAX_CHARS) return apiError(400, "too_long", "문서가 깁니다. 12,000자 이하입니다.");
   const report = screenDocument(text);
   if (llmConfig().screenAi && llmConfig().live && report.isNda.verdict === "ambiguous" && report.isNda.decidedBy === "score") {
     const hint = await askScreenHint(text.slice(0, 2000));

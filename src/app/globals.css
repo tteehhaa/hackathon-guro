@@ -229,11 +229,21 @@ button:active {
   }
 }
 
+.print-doc {
+  display: none;
+}
+
 @media print {
-  .no-print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  .no-print,
+  .popover {
     display: none !important;
   }
-  .print-only {
+  .print-only,
+  .print-doc {
     display: block;
   }
   .pane,
@@ -242,15 +252,59 @@ button:active {
     max-height: none !important;
     overflow: visible !important;
   }
-  .hl,
-  .hl-quote-red,
-  .hl-quote-yellow,
-  .hl-quote-green,
-  .hl-quote-grey,
-  .bar-red,
-  .bar-yellow,
-  .bar-green,
-  .bar-grey {
+  .print-head {
+    margin-bottom: 8mm;
+  }
+  .print-brand {
+    font-size: 16pt;
+    font-weight: 700;
+  }
+  .print-clause {
+    page-break-inside: avoid;
+    margin: 0 0 4mm;
+    padding: 2mm 3mm;
+  }
+  .print-body,
+  .print-note,
+  .print-level {
+    white-space: pre-wrap;
+  }
+  .print-level {
+    font-size: 9pt;
+    font-weight: 700;
+    margin-bottom: 1mm;
+  }
+  .print-note {
+    font-size: 9pt;
+    margin-top: 1.5mm;
+  }
+  .print-quote {
+    text-decoration: underline;
+  }
+  .print-red {
+    background: #fde8e8;
+    border-left: 3pt solid #b42318;
+  }
+  .print-yellow {
+    background: #fff4d6;
+    border-left: 3pt solid #b54708;
+  }
+  .print-green {
+    background: #e8f6ee;
+    border-left: 3pt solid #067647;
+  }
+  .print-review {
+    background: #f2f4f7;
+    border-left: 3pt solid #667085;
+  }
+  .print-foot {
+    margin-top: 8mm;
+    font-size: 9pt;
+  }
+  .print-red,
+  .print-yellow,
+  .print-green,
+  .print-review {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

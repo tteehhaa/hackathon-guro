@@ -11,8 +11,10 @@ export function parseModelJson(text: string): unknown {
 }
 
 function clip(value: string, max: number) {
-  const clean = value.replace(/\s+/g, " ").trim();
-  return clean.length > max ? clean.slice(0, max) : clean;
+  const clean = value.replace(/\s+/g, " ").replace(/!/g, "").replace(/AI가\s*/g, "").trim();
+  const sentence = clean.split(/(?<=[.。])\s+/)[0] ?? clean;
+  const cut = sentence.trim();
+  return cut.length > max ? cut.slice(0, max).trim() : cut;
 }
 
 function downgrade(color: Color): Color {
@@ -91,7 +93,7 @@ export function validateAiFindings(
       for (const key of ROLES) {
         if (palette[key] === "red" || palette[key] === "yellow") palette[key] = "review";
       }
-      reason = clip(`원문에서 근거 문구를 찾지 못해 추가 확인이 필요합니다. ${reason}`, 140);
+      reason = "원문 근거를 찾지 못했습니다.";
     }
     const quote = located ? chunk.text.slice(located.start, located.end) : clip(restoredQuote, 80);
     const finding: Finding = {
@@ -100,8 +102,8 @@ export function validateAiFindings(
       issue: clip(String(row.issue), 30),
       colors: palette,
       color: palette[role],
-      reason: clip(reason, 140),
-      suggestion: clip(suggestion, 260),
+      reason: clip(reason, 40),
+      suggestion: clip(suggestion, 180),
       quote,
       quote_span: located ? { start: chunk.start + located.start, end: chunk.start + located.end } : null,
       confidence,

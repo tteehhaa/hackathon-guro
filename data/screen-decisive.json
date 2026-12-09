@@ -4,7 +4,7 @@
   "types": [
     {
       "type": "sale",
-      "label": "매매계약으로 보여요",
+      "label": "매매계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "price", "penalty": -20, "heading": ["price", "purchase price", "unit price", "대금", "단가"], "phrases": [] },
         { "id": "quantity", "penalty": -20, "heading": ["quantity", "수량"], "phrases": ["quantity of"] },
@@ -17,9 +17,9 @@
     },
     {
       "type": "service",
-      "label": "용역계약으로 보여요",
+      "label": "용역계약서입니다. NDA만 검토합니다.",
       "signals": [
-        { "id": "scope_of_services", "penalty": -15, "heading": ["scope of service", "scope of work", "statement of work", "용역 범위", "업무 범위"], "phrases": [] },
+        { "id": "scope_of_services", "penalty": -15, "heading": ["scope of service", "scope of work", "statement of work", "용역 범위", "업무 범위"], "phrases": ["master services agreement", "services agreement", "용역계약"] },
         { "id": "fees", "penalty": -20, "heading": ["fee", "service fee", "용역 대가", "수수료"], "phrases": ["shall pay the fee", "service fee"] },
         { "id": "milestones", "penalty": -15, "heading": ["milestone"], "phrases": ["milestone", "단계별 일정"] },
         { "id": "liquidated_damages", "penalty": -15, "heading": [], "phrases": ["liquidated damages", "late delivery penalty", "지체상금"] },
@@ -28,7 +28,7 @@
     },
     {
       "type": "employment",
-      "label": "고용계약으로 보여요",
+      "label": "고용계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "salary", "penalty": -15, "heading": ["salary", "compensation", "급여", "임금"], "phrases": ["base salary"] },
         { "id": "working_hours", "penalty": -15, "heading": [], "phrases": ["working hours", "근무시간", "근로시간"] },
@@ -37,7 +37,7 @@
     },
     {
       "type": "investment",
-      "label": "투자계약으로 보여요",
+      "label": "투자계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "investment_amount", "penalty": -15, "heading": [], "phrases": ["investment amount", "투자금"] },
         { "id": "shares", "penalty": -15, "heading": [], "phrases": ["number of shares", "price per share", "subscription price", "주식 수", "1주당"] },
@@ -46,7 +46,7 @@
     },
     {
       "type": "lease",
-      "label": "임대차계약으로 보여요",
+      "label": "임대차계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "rent", "penalty": -15, "heading": ["rent", "임대료", "차임"], "phrases": ["monthly rent"] },
         { "id": "security_deposit", "penalty": -15, "heading": [], "phrases": ["security deposit", "보증금"] },
@@ -55,14 +55,14 @@
     },
     {
       "type": "license",
-      "label": "라이선스계약으로 보여요",
+      "label": "라이선스계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "royalty", "penalty": -15, "heading": [], "phrases": ["royalty", "royalties", "로열티", "실시료"] }
       ]
     },
     {
       "type": "loan",
-      "label": "대출계약으로 보여요",
+      "label": "대출계약서입니다. NDA만 검토합니다.",
       "signals": [
         { "id": "principal", "penalty": -15, "heading": [], "phrases": ["principal amount", "원금"] },
         { "id": "interest", "penalty": -15, "heading": [], "phrases": ["interest rate", "이자율", "금리"] },

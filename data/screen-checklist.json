@@ -1,9 +1,9 @@
 {
   "version": "r1",
   "items": [
-    { "id": "definition", "coreId": "C1", "label": "정의 조항이 보이지 않음" },
-    { "id": "exceptions", "coreId": "C4", "label": "예외 조항이 보이지 않음" },
-    { "id": "term", "coreId": "C7", "label": "비밀유지 기간 조항이 보이지 않음" },
-    { "id": "return_destroy", "coreId": "C6", "label": "반환·파기 조항이 보이지 않음" }
+    { "id": "definition", "coreId": "C1", "label": "정의 조항 없음" },
+    { "id": "exceptions", "coreId": "C4", "label": "예외 조항 없음" },
+    { "id": "term", "coreId": "C7", "label": "비밀유지 기간 조항 없음" },
+    { "id": "return_destroy", "coreId": "C6", "label": "반환·파기 조항 없음" }
   ]
 }
