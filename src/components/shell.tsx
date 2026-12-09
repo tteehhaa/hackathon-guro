@@ -1,27 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { activeDocId } from "@/lib/client-store";
+import type { ReactNode } from "react";
 import type { Color } from "@/lib/types";
 
-export function Shell({ step, wide, children }: { step: 1 | 2 | 3; wide?: boolean; children: ReactNode }) {
-  const [doc, setDoc] = useState("");
-  useEffect(() => {
-    const read = () => setDoc(activeDocId());
-    const timer = window.setTimeout(read, 0);
-    window.addEventListener("nda-draft", read);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("nda-draft", read);
-    };
-  }, []);
-  const query = doc ? `?doc=${doc}` : "";
-  const steps = [
-    { n: 1, label: "올리기", href: "/" },
-    { n: 2, label: "1차 판단", href: `/screen${query}` },
-    { n: 3, label: "신호등", href: `/review${query}` },
-  ] as const;
+/** `step` is kept for callers; the header no longer shows step links. */
+export function Shell({ wide, children }: { step: 1 | 2 | 3; wide?: boolean; children: ReactNode }) {
   return (
     <div className={`mx-auto flex min-h-full w-full flex-col px-4 ${wide ? "max-w-[1400px]" : "max-w-[720px]"}`}>
       <header className="no-print sticky top-0 z-30 border-b border-line bg-bg/95 py-3 backdrop-blur">
@@ -34,20 +18,6 @@ export function Shell({ step, wide, children }: { step: 1 | 2 | 3; wide?: boolea
             </span>
             NDA Brief
           </Link>
-          <nav className="flex items-center gap-1 text-sm" aria-label="단계">
-            {steps.map((item, index) => (
-              <span key={item.n} className="flex items-center gap-1">
-                {index > 0 ? <span className="text-line" aria-hidden="true">·</span> : null}
-                <Link
-                  href={item.href}
-                  aria-current={item.n === step ? "step" : undefined}
-                  className={item.n === step ? "font-semibold text-ink" : "text-muted hover:text-ink"}
-                >
-                  {item.n} {item.label}
-                </Link>
-              </span>
-            ))}
-          </nav>
           <div className="text-right text-[12px] leading-[18px] text-muted">
             <p>법률 자문이 아닌 검토 보조</p>
           </div>
