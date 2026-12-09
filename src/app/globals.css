@@ -1,26 +1,83 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f3efe6;
+  --card: #fffdf8;
+  --ink: #1c1915;
+  --muted: #6d645c;
+  --line: #e4dccf;
+  --red: #9d2c2c;
+  --red-soft: #f8e8e4;
+  --yellow: #8a5a12;
+  --yellow-soft: #f8f0dc;
+  --green: #1d6b45;
+  --green-soft: #e5f3eb;
+  --grey: #6a625a;
+  --grey-soft: #f0ece6;
+  --accent: #1e3a34;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-sig-red: var(--red);
+  --color-sig-yellow: var(--yellow);
+  --color-sig-green: var(--green);
+  --color-sig-grey: var(--grey);
+  --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.lamp-square,
+.lamp-dot,
+.lamp-dash {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  flex: none;
+}
+
+.lamp-square {
+  background: var(--red);
+}
+
+.lamp-tri {
+  width: 0;
+  height: 0;
+  flex: none;
+  border-left: 0.38rem solid transparent;
+  border-right: 0.38rem solid transparent;
+  border-bottom: 0.68rem solid var(--yellow);
+}
+
+.lamp-dot {
+  border-radius: 999px;
+  background: var(--green);
+}
+
+.lamp-dash {
+  border-radius: 999px;
+  border: 1.5px dashed var(--grey);
+  background: transparent;
 }

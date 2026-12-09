@@ -1,0 +1,9 @@
+{
+  "version": "r1",
+  "byPurpose": {
+    "sign": "서명 전에 확인할 점",
+    "amend": "상대에게 보낼 수정 문구",
+    "report": "내부 보고용 한 줄"
+  },
+  "note": "수정 문장 예시는 data/rules-lite.json 각 규칙의 suggestion을 쓴다. 검토 목적은 말투만 바꾸고 색은 바꾸지 않는다."
+}

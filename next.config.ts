@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  outputFileTracingIncludes: {
+    "/api/sample": ["./data/samples/**/*"],
+    "/api/review": ["./data/samples/**/*", "./data/prompts/**/*"],
+    "/api/screen": ["./data/prompts/**/*"],
+    "/api/extract": ["./data/prompts/**/*"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

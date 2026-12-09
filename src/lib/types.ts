@@ -1,0 +1,125 @@
+export const RULES_VERSION = "r1";
+export const PROMPT_VERSION = "p1";
+export const DISCLAIMER = "법률 자문이 아닌 검토 보조";
+export const AI_NOTICE = "AI 초안 — 사람 확인 전";
+export const MIN_CHARS = 80;
+export const MAX_CHARS = 12_000;
+export const MAX_FILE_BYTES = 4_000_000;
+export const MAX_PAGES = 30;
+export const MAX_CHUNKS = 40;
+
+export type Color = "red" | "yellow" | "green" | "review";
+export type Role = "disclosing" | "receiving" | "mutual";
+export type Purpose = "sign" | "amend" | "report";
+export type SampleId = "fair" | "toxic" | "sales" | "msa";
+
+export const COLOR_LABEL: Record<Color, string> = {
+  red: "서명 전 꼭 확인",
+  yellow: "확인 권장",
+  green: "특별한 문제 없음",
+  review: "추가 확인 필요",
+};
+
+export const ROLE_LABEL: Record<Role, string> = {
+  disclosing: "주는 쪽",
+  receiving: "받는 쪽",
+  mutual: "쌍방",
+};
+
+export const PURPOSE_LABEL: Record<Purpose, string> = {
+  sign: "서명 전 검토",
+  amend: "상대방 수정 요청",
+  report: "내부 보고",
+};
+
+export const COLOR_RANK: Record<Color, number> = {
+  red: 0,
+  yellow: 1,
+  review: 2,
+  green: 3,
+};
+
+export type Summary = { red: number; yellow: number; green: number; review: number };
+
+export type ScreenReport = {
+  label: "규칙 기반 1차 판단";
+  disclaimer: string;
+  docHash: string;
+  rulesVersion: string;
+  isNda: {
+    verdict: "nda" | "ambiguous" | "not_nda";
+    score: number;
+    confidence: "high" | "medium" | "low";
+    decidedBy: "score" | "hard_rule" | "coexist_rule";
+  };
+  ndaTitle: boolean;
+  coreClauses: {
+    found: number;
+    total: number;
+    items: { id: string; name: string; found: boolean; clause: string | null; quote: string | null }[];
+  };
+  decisiveSignals: {
+    type: string;
+    signal: string;
+    clause: string;
+    heading: string;
+    cue: string;
+    penalty: number;
+  }[];
+  contractTypeGuess: { type: string | null; label: string | null };
+  partyStructure: "unilateral" | "mutual" | "unknown";
+  estimatedRole: { value: Role; needsConfirm: boolean };
+  docPurpose: "investment" | "mna" | "collaboration" | "hiring" | "unknown";
+  language: "en" | "ko";
+  governingLaw: string | null;
+  term: string | null;
+  clauseCount: number;
+  missing: { item: string; label: string }[];
+  confidentialityClauseOnly: boolean;
+  evidence: { kind: "core" | "decisive" | "title"; clause: string | null; quote: string }[];
+  actions: string[];
+  optionalAiUsed: boolean;
+};
+
+export type Finding = {
+  clause_id: number;
+  issue_type: string;
+  issue: string;
+  colors: Record<Role, Color>;
+  color: Color;
+  reason: string;
+  suggestion: string;
+  quote: string;
+  quote_span: { start: number; end: number } | null;
+  confidence: "high" | "medium" | "low";
+  source: "ai" | "rules" | "prepared";
+};
+
+export type ReviewChunk = {
+  id: number;
+  number: string;
+  heading: string;
+  start: number;
+  end: number;
+};
+
+export type ReviewBody = {
+  mode: "live" | "mixed" | "mock" | "fallback";
+  modeLabel: string;
+  disclaimer: string;
+  aiNotice: string;
+  docHash: string;
+  reviewKey: string;
+  promptVersion: string;
+  model: string;
+  deduped: boolean;
+  role: Role;
+  purpose: Purpose;
+  confidentialityOnly: boolean;
+  chunks: ReviewChunk[];
+  findings: Finding[];
+  summary: Summary;
+  summaryByRole: Record<Role, Summary>;
+  notices: string[];
+  rulesVersion: string;
+};
