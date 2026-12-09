@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 const title = "NDA Brief";
-const description = "가상 NDA를 올리고 서명 전에 먼저 볼 조항을 정리하는 검토 보조";
+const description = "NDA 서명 전 확인할 조항을 정리하는 검토 보조";
 
 export const metadata: Metadata = {
   title,

@@ -22,20 +22,20 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return apiError(400, "too_short", "글을 넣습니다.");
+    return apiError(400, "too_short", "본문을 입력해 주십시오.");
   }
   const text = typeof body.text === "string" ? body.text : "";
-  if (text.trim().length < MIN_CHARS) return apiError(400, "too_short", "글이 짧습니다. 80자 이상이 필요합니다.");
-  if (text.length > MAX_CHARS) return apiError(400, "too_long", "문서가 깁니다. 12,000자 이하입니다.");
-  if (findPersonalInfo(text)) return apiError(400, "personal_info", "이메일·전화 모양이 있습니다. 가상 문서만 사용합니다.");
+  if (text.trim().length < MIN_CHARS) return apiError(400, "too_short", "본문은 80자 이상 입력해 주십시오.");
+  if (text.length > MAX_CHARS) return apiError(400, "too_long", "본문은 12,000자 이하로 입력해 주십시오.");
+  if (findPersonalInfo(text)) return apiError(400, "personal_info", "이메일 또는 전화번호가 포함되어 있습니다. 해당 정보를 삭제한 후 다시 시도해 주십시오.");
   const sampleId = typeof body.sampleId === "string" ? body.sampleId : undefined;
   const prepared = isExactSample(sampleId, text);
   if (!prepared) {
     const limit = rateLimit(clientIp(request), "review");
-    if (!limit.ok) return apiError(429, "rate_limited", `약 ${limit.retryAfterSec}초 뒤에 다시 시도합니다.`, limit.retryAfterSec);
+    if (!limit.ok) return apiError(429, "rate_limited", `약 ${limit.retryAfterSec}초 후 다시 시도해 주십시오.`, limit.retryAfterSec);
     if (llmConfig().live) {
       const cap = takeDailySlot();
-      if (!cap.ok) return apiError(429, "rate_limited", "오늘 검토 한도에 도달했습니다. 잠시 뒤 다시 시도합니다.", cap.retryAfterSec);
+      if (!cap.ok) return apiError(429, "rate_limited", "오늘 검토 한도에 도달했습니다. 잠시 후 다시 시도해 주십시오.", cap.retryAfterSec);
     }
   }
   const result = await reviewDocument({

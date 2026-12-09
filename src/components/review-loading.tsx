@@ -49,7 +49,7 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
         ))}
       </ol>
       <p className="mt-3 text-sm text-muted">
-        {seconds}초 · 평균 30초 이내
+        {seconds}초 경과
       </p>
       <button type="button" onClick={onCancel} className="mt-3 rounded-[10px] border border-line bg-surface px-4 py-2 text-sm">
         취소

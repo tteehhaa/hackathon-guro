@@ -10,8 +10,6 @@ export function PrintReport({
   role,
   purpose,
   summary,
-  rulesVersion,
-  promptVersion,
 }: {
   text: string;
   chunks: ReviewChunk[];
@@ -19,8 +17,6 @@ export function PrintReport({
   role: Role;
   purpose: Purpose;
   summary: Summary;
-  rulesVersion: string;
-  promptVersion: string;
 }) {
   const dated = new Date().toLocaleDateString("ko-KR");
   const byId = new Map(findings.map((finding) => [finding.clause_id, finding]));
@@ -79,8 +75,7 @@ export function PrintReport({
         );
       })}
       <footer className="print-foot">
-        <p>법률 자문이 아닌 검토 보조 · AI 초안 — 사람 확인 전</p>
-        <p>규칙 {rulesVersion} · 프롬프트 {promptVersion}</p>
+        <p>법률 자문이 아닌 검토 보조</p>
       </footer>
     </article>
   );

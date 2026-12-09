@@ -43,10 +43,10 @@ function keyFor(key: string, role: Role) {
 }
 
 function leadLine(summary: ReviewBody["summary"]) {
-  if (summary.red > 0) return `위험 ${summary.red}건 — 서명 전 확인 필요`;
-  if (summary.yellow > 0) return `주의 ${summary.yellow}건 — 확인 권장`;
-  if (summary.review > 0) return `판단 보류 ${summary.review}건 — 추가 확인 필요`;
-  return `양호 ${summary.green}건 — 특별한 문제 없음`;
+  if (summary.red > 0) return `위험 조항 ${summary.red}건`;
+  if (summary.yellow > 0) return `주의 조항 ${summary.yellow}건`;
+  if (summary.review > 0) return `판단 보류 조항 ${summary.review}건`;
+  return `전체 ${summary.green}건 양호`;
 }
 
 export default function ReviewView({ docId = "" }: { docId?: string }) {
@@ -73,7 +73,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     const last = readLast();
     if (!current || !last || last.h === current.docHash.slice(0, 8)) return "";
     const delta = current.summary.red - last.summary.red;
-    return `지난번보다 위험 ${delta > 0 ? "+" : ""}${delta}`;
+    return `위험 ${delta > 0 ? "+" : ""}${delta}건`;
   });
   const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraftFor(docId)?.text ?? "")));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -212,7 +212,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       });
       const next = (await response.json()) as ReviewBody & { error?: { message: string } };
       if (!response.ok || !next.findings) {
-        setMessage(next.error?.message ?? "설명을 다시 가져오지 못했습니다.");
+        setMessage(next.error?.message ?? "결과를 불러오지 못했습니다. 다시 시도해 주십시오.");
         return;
       }
       if (next.role !== role) return;
@@ -221,7 +221,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       if (draft?.text) saveResult(resultCacheKey(draft.text, role, purpose, next.confidentialityOnly), next);
       setConfirmed(confirmMap(next.docHash));
     } catch {
-      setMessage("설명을 다시 가져오지 못했습니다.");
+      setMessage("결과를 불러오지 못했습니다. 다시 시도해 주십시오.");
     } finally {
       window.clearTimeout(timer);
       setBusy(false);
@@ -242,7 +242,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
   if (!body) {
     return (
       <Shell step={3} wide>
-        <p className="text-sm">{message || "보여줄 검토 결과가 없습니다."}</p>
+        <p className="text-sm">{message || "검토 결과가 없습니다."}</p>
         <Link href="/" className="mt-4 inline-block text-sm underline">처음으로</Link>
       </Shell>
     );
@@ -291,7 +291,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             <button type="button" className="w-full text-left" onClick={() => choose(id, "card")}>
               <div className="flex items-center justify-between gap-2 text-sm">
                 <SignalMark color={finding.color} label={SHORT[finding.color]} />
-                <span className="text-[12px] text-muted">{finding.source === "ai" ? "AI 판단" : "규칙 판단"}{confirmed[id] ? " · 확인" : ""}</span>
+                {confirmed[id] ? <span className="text-[12px] text-muted">확인 완료</span> : null}
               </div>
               <h2 className="mt-1 text-[16px] font-semibold leading-6">
                 {chunk ? `${chunk.number} ${chunk.heading}` : `조항 ${finding.clause_id}`}
@@ -317,8 +317,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
                   </>
                 ) : null}
                 {finding.quote ? <p className="text-[12px] leading-[18px] text-muted">“{finding.quote}”</p> : null}
-                {!finding.quote_span ? <p className="text-[12px]">원문 위치 없음 — 추가 확인 필요</p> : null}
-                {finding.source === "ai" ? <p className="text-[12px]">AI 초안 — 사람 확인 전</p> : null}
+                {!finding.quote_span ? <p className="text-[12px]">원문에서 해당 문구를 찾지 못했습니다.</p> : null}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="rounded-[6px] border border-line bg-surface px-2 py-1 text-xs" onClick={() => choose(id, "card")}>원문에서 보기</button>
                   <button
@@ -326,10 +325,10 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
                     className={`rounded-[6px] px-3 py-1.5 text-sm ${confirmed[id] ? "border border-accent" : "bg-accent text-white"}`}
                     onClick={() => setConfirmed(confirmClause(body.docHash, id))}
                   >
-                    사람 확인함
+                    확인 완료
                   </button>
                   {confirmed[id] ? (
-                    <button type="button" className="text-xs text-muted underline" onClick={() => setConfirmed(undoClause(body.docHash, id))}>되돌리기</button>
+                    <button type="button" className="text-xs text-muted underline" onClick={() => setConfirmed(undoClause(body.docHash, id))}>확인 취소</button>
                   ) : null}
                 </div>
               </div>
@@ -341,12 +340,12 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         <section className="rounded-[10px] border border-dashed border-[var(--sig-grey-line)] bg-surface px-3 py-3 text-sm">
           <h2 className="font-semibold">빠진 조항</h2>
           <ul className="mt-1">
-            {screen.missing.map((item) => <li key={item.item}>{item.label} · 확인 권장</li>)}
+            {screen.missing.map((item) => <li key={item.item}>{item.label}</li>)}
           </ul>
         </section>
       ) : null}
       {screen ? (
-        <p className="text-xs text-muted">문서에 없는 조항: {screen.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(", ") || "없음"}</p>
+        <p className="text-xs text-muted">찾지 못한 핵심 조항: {screen.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(", ") || "없음"}</p>
       ) : null}
     </div>
   );
@@ -357,7 +356,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       <div className="mb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="summary-in text-[24px] font-semibold leading-8">{leadLine(body.summary)}</h1>
-          <p className="text-sm">확인 {done}/{findings.length}</p>
+          <p className="text-sm">확인 완료 {done}/{findings.length}</p>
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
           <button type="button" className="inline-flex" onClick={showHighRisk}>
@@ -380,12 +379,10 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             </select>
           </label>
           <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
-          <span className="rounded-full border border-line px-2 py-0.5 text-[12px]">{body.modeLabel}</span>
-          {body.mode === "fallback" ? <span className="text-sm">규칙 판정입니다.</span> : null}
         </div>
-        {body.confidentialityOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
-        {compare ? <p className="mt-1 text-sm text-muted">지난번 NDA와 비교: {compare}</p> : null}
-        {busy ? <p className="mt-1 text-xs text-muted">방향을 다시 적용합니다.</p> : null}
+        {body.confidentialityOnly ? <p className="mt-2 text-sm">비밀유지 조항만 검토했습니다.</p> : null}
+        {compare ? <p className="mt-1 text-sm text-muted">이전 검토 대비: {compare}</p> : null}
+        {busy ? <p className="mt-1 text-xs text-muted">결과를 다시 불러오는 중입니다.</p> : null}
       </div>
       <div className="no-print mb-3 flex gap-2 md:hidden">
         <button type="button" className={`rounded-[6px] px-3 py-1.5 text-sm ${tab === "source" ? "bg-accent text-white" : "border border-line"}`} onClick={() => setTab("source")}>원문</button>
@@ -409,7 +406,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             />
           ) : (
             <div className="rounded-[10px] border border-line bg-surface p-4 text-sm">
-              <p>원문을 다시 불러오지 못했습니다. 문서를 다시 올립니다.</p>
+              <p>원문을 불러오지 못했습니다. 문서를 다시 올려 주십시오.</p>
               <Link href="/" className="mt-3 inline-block underline">처음으로</Link>
             </div>
           )}
@@ -433,23 +430,21 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         </button>
         <button type="button" disabled={busy} onClick={() => void loadReview(body.role, true)} className="rounded-[6px] border border-line bg-surface px-3 py-2">다시 검토</button>
         <button type="button" onClick={() => window.print()} className="rounded-[6px] border border-line bg-surface px-3 py-2">인쇄</button>
-        <button type="button" disabled className="text-xs text-muted">변호사 검토 연결 · 준비 중 (v2)</button>
         <button
           type="button"
           className="text-sm text-muted underline"
           onClick={() => {
             clearRecords();
-            setMessage("이 기기의 기록을 지웠습니다.");
+            setMessage("이 기기에 저장된 기록을 삭제했습니다.");
             setBody(null);
             setConfirmed({});
           }}
         >
-          내 기록 지우기
+          기록 삭제
         </button>
       </div>
       {message ? <p className="mt-2 text-sm">{message}</p> : null}
       {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
-      <p className="mt-4 text-[11px] text-muted">규칙 {body.rulesVersion} · 프롬프트 {body.promptVersion}</p>
       </div>
       {letterOpen && letter ? (
         <div className="no-print fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-label="수정 요청서">
@@ -463,8 +458,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           </div>
         </div>
       ) : null}
-      {toast ? <p className="no-print fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-[8px] bg-accent px-3 py-2 text-sm text-white">복사했습니다</p> : null}
-      <PrintReport text={sourceText} chunks={body.chunks} findings={findings} role={body.role} purpose={purpose} summary={body.summary} rulesVersion={body.rulesVersion} promptVersion={body.promptVersion} />
+      {toast ? <p className="no-print fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-[8px] bg-accent px-3 py-2 text-sm text-white">복사되었습니다</p> : null}
+      <PrintReport text={sourceText} chunks={body.chunks} findings={findings} role={body.role} purpose={purpose} summary={body.summary} />
     </Shell>
   );
 }
@@ -529,7 +524,7 @@ function clamp(value: number, length: number) {
 function ShareView({ payload }: { payload: SharePayload }) {
   return (
     <Shell step={3}>
-      <p className="text-xs text-muted">NDA Brief · 공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
+      <p className="text-xs text-muted">NDA Brief · 검토 요약 (원문 미포함)</p>
       <h1 className="mt-2 text-[24px] font-semibold leading-8">{leadLine(payload.summary)}</h1>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">
         <SignalMark color="red" label={`위험 ${payload.summary.red}`} />
@@ -548,9 +543,9 @@ function ShareView({ payload }: { payload: SharePayload }) {
       {payload.missing.length ? (
         <p className="mt-3 text-sm">빠진 조항: {payload.missing.join(", ")}</p>
       ) : null}
-      {payload.clauseOnly ? <p className="mt-2 text-sm">이 계약 전체를 검토한 것이 아닙니다.</p> : null}
+      {payload.clauseOnly ? <p className="mt-2 text-sm">비밀유지 조항만 검토했습니다.</p> : null}
       <Link href="/" className="mt-6 block rounded-[10px] bg-accent px-4 py-3 text-center text-sm font-semibold text-white">
-        내 NDA도 1분 검토하기
+        NDA 검토 시작
       </Link>
     </Shell>
   );

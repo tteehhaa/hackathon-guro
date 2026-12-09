@@ -198,7 +198,7 @@ function ScreenLegend() {
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
       <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-solid border-[#667085]" /> 핵심 조항 찾음</li>
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-dotted border-[#667085]" /> NDA 아님 신호</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-dotted border-[#667085]" /> NDA 외 계약 신호</li>
     </ul>
   );
 }

@@ -8,16 +8,16 @@ export async function POST(request: Request) {
   const started = Date.now();
   const limit = rateLimit(clientIp(request), "extract");
   if (!limit.ok) {
-    return apiError(429, "rate_limited", `약 ${limit.retryAfterSec}초 뒤에 다시 시도합니다.`, limit.retryAfterSec);
+    return apiError(429, "rate_limited", `약 ${limit.retryAfterSec}초 후 다시 시도해 주십시오.`, limit.retryAfterSec);
   }
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
-    return apiError(400, "no_file", "파일을 선택합니다.");
+    return apiError(400, "no_file", "파일을 선택해 주십시오.");
   }
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return apiError(400, "no_file", "파일을 선택합니다.");
+  if (!(file instanceof File) || file.size === 0) return apiError(400, "no_file", "파일을 선택해 주십시오.");
   const result = await extractUpload(file);
   logRoute({
     route: "extract",

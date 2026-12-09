@@ -199,8 +199,20 @@ export function runFatalTests() {
   }
   const shellSource = readFileSync(new URL("../src/components/shell.tsx", import.meta.url), "utf8");
   const printSource = readFileSync(new URL("../src/components/print-report.tsx", import.meta.url), "utf8");
-  assert(shellSource.includes("법률 자문이 아닌 검토 보조") && shellSource.includes("AI 초안 — 사람 확인 전"), "화면 면책 문구 유지");
-  assert(printSource.includes("법률 자문이 아닌 검토 보조 · AI 초안 — 사람 확인 전"), "인쇄본 면책 문구 유지");
+  assert(shellSource.includes("법률 자문이 아닌 검토 보조"), "화면 면책 문구 유지");
+  assert(printSource.includes("법률 자문이 아닌 검토 보조"), "인쇄본 면책 문구 유지");
+  for (const file of [
+    "src/components/shell.tsx",
+    "src/components/upload-form.tsx",
+    "src/components/review-view.tsx",
+    "src/components/screen-view.tsx",
+    "src/components/print-report.tsx",
+  ]) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    for (const word of ["AI 초안", "AI 판단", "사람 확인 전", "이 브라우저에만", "(가상)", "가상 샘플", "30초 체험", "동의 없이"]) {
+      assert(!source.includes(word), `${file}에 ${word} 없음`);
+    }
+  }
   assert(revisionLetter({ findings: once.findings.map((finding) => ({ ...finding, color: "green" })), chunks: once.chunks }) === null, "수정 요청 사항 없음");
 
   const memory = () => {

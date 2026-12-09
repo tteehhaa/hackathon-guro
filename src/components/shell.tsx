@@ -50,12 +50,10 @@ export function Shell({ step, wide, children }: { step: 1 | 2 | 3; wide?: boolea
           </nav>
           <div className="text-right text-[12px] leading-[18px] text-muted">
             <p>법률 자문이 아닌 검토 보조</p>
-            <p>AI 초안 — 사람 확인 전</p>
-            <p>원문은 이 브라우저에만 있어요</p>
           </div>
         </div>
       </header>
-      <p className="print-only mb-4 text-xs">법률 자문이 아닌 검토 보조 · AI 초안 — 사람 확인 전</p>
+      <p className="print-only mb-4 text-xs">법률 자문이 아닌 검토 보조</p>
       <main className="screen-enter flex-1 py-4">{children}</main>
     </div>
   );
