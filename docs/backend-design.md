@@ -1,4 +1,4 @@
-# 백엔드 설계 — NDA 신호등(가칭) · `docs/backend-design.md`
+# 백엔드 설계 — NDA Brief · `docs/backend-design.md`
 이 저장소(Next.js 16.5.1, `src/app` 구조, Tailwind 4, Prisma 7 선택 사항) 기준 최종 설계. 경로: 앱 코드는 `src/app/`·`src/lib/`, 기준 데이터는 저장소 루트 `data/`.
 **DB(Prisma)는 검토 데이터에 쓰지 않습니다**(저장 안 함 약속). 기존 `User`/`Post` 예시와 `src/app/api/users`는 그대로 두거나 나중에 지워도 됩니다. DB 없이도 배포됩니다.
 AI는 Google Gemini API(`generateContent`)를 **fetch로 직접 호출**합니다(새 패키지 0). 근거 문서: https://ai.google.dev/gemini-api/docs/models · .../pricing · .../rate-limits · https://aistudio.google.com/docs/structured-output.md?generate-content=true · .../document-processing.md?generate-content=true · .../terms.md
@@ -235,7 +235,7 @@ x-goog-api-key: <REVIEW_LLM_API_KEY>
 1. **Google AI Studio**(https://aistudio.google.com/apikey)에서 무료 API 키 발급 → 로컬 `.env`와 Vercel 환경 변수 `REVIEW_LLM_API_KEY`에 직접 입력(채팅·캡처 금지). 함께 `REVIEW_LLM_PROVIDER=gemini`, `REVIEW_LLM_MODEL=gemini-3.8-flash`, `REVIEW_EXTRACT_MODEL=gemini-3.5-flash-lite`. **결제(billing)는 켜지 않음**(무료 등급 유지).
 2. AI Studio 요청 한도 화면(https://aistudio.google.com/rate-limit)에서 프로젝트의 **무료 RPM·RPD** 확인 — 문서에는 Flash 계열 무료 숫자가 없음.
 3. **가상 문서만 사용**(무료 등급은 입력·출력이 제품 개선에 쓰일 수 있음): `data/samples/` 4종, PDF·DOCX 테스트용 가상 파일 각 1개.
-4. DOCX를 v1에 넣을지(기본 추천: 넣되 일정이 모자라면 컷). 서비스 이름은 미정(가칭 "NDA 신호등").
+4. DOCX를 v1에 넣을지(기본 추천: 넣되 일정이 모자라면 컷). 서비스 이름은 NDA Brief.
 
 ## 8. 멱등성·중복 방지
 
@@ -563,7 +563,7 @@ data/screen-checklist.json     빠진 조항 체크리스트
 - 정직한 한계: **계정·이력 저장·팀 공유 같은 진짜 락인은 v2** → 도입 기획서에 적음. 1차 범위는 로컬 기억 + 공유 루프까지.
 
 ### 12-4 "결과 요약 복사"
-- 텍스트 예: `NDA 신호등 (가상) · 수령자 기준 · 빨강 5 · 노랑 3 · 초록 2 · 회색 1 / 핵심: … / 빠진 조항: 반환·파기 / 법률 자문이 아닌 검토 보조`. 원문·회사명 제외.
+- 텍스트 예: `NDA Brief · 수령자 기준 · 빨강 5 · 노랑 3 · 초록 2 · 회색 1 / 핵심: … / 빠진 조항: 반환·파기 / 법률 자문이 아닌 검토 보조`. 원문·회사명 제외.
 
 
 ## 13. 6관점 설계 원칙 (확정)

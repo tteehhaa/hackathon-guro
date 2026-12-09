@@ -71,7 +71,7 @@ export function summaryText(input: {
 }) {
   const top = input.top.length ? input.top.join(", ") : "없음";
   const missing = input.missing.length ? input.missing.join(", ") : "없음";
-  return `NDA 신호등 (가상) · ${ROLE_LABEL[input.role]} 기준 · 고위험 ${input.summary.red} · 주의 ${input.summary.yellow} · 양호 ${input.summary.green} · 판단 보류 ${input.summary.review} / 핵심: ${top} / 빠진 조항: ${missing} / 법률 자문이 아닌 검토 보조`;
+  return `NDA Brief · ${ROLE_LABEL[input.role]} 기준 · 고위험 ${input.summary.red} · 주의 ${input.summary.yellow} · 양호 ${input.summary.green} · 판단 보류 ${input.summary.review} / 핵심: ${top} / 빠진 조항: ${missing} / 법률 자문이 아닌 검토 보조`;
 }
 
 export function shareFromReview(body: ReviewBody, screen: ScreenReport | null, purpose: Purpose): SharePayload {

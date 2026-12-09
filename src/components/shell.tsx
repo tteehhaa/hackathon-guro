@@ -32,7 +32,7 @@ export function Shell({ step, wide, children }: { step: 1 | 2 | 3; wide?: boolea
               <span className="lamp-tri" />
               <span className="lamp-dot" />
             </span>
-            NDA 신호등 (가칭)
+            NDA Brief
           </Link>
           <nav className="flex items-center gap-1 text-sm" aria-label="단계">
             {steps.map((item, index) => (

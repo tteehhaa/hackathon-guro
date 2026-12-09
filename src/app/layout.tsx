@@ -13,9 +13,19 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "NDA Brief";
+const description = "가상 NDA를 올리고 서명 전에 먼저 볼 조항을 정리하는 검토 보조";
+
 export const metadata: Metadata = {
-  title: "NDA 신호등 (가칭)",
-  description: "가상 NDA를 올리고 서명 전에 먼저 볼 조항을 정리하는 검토 보조",
+  title,
+  description,
+  applicationName: title,
+  openGraph: {
+    title,
+    description,
+    locale: "ko_KR",
+    type: "website",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

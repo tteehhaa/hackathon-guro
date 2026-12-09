@@ -1,4 +1,4 @@
-# SPEC — NDA 신호등 (가칭)
+# SPEC — NDA Brief
 
 법률 자문이 아닌 검토 보조. 상세는 `docs/service-plan.md`, `docs/backend-design.md`, `docs/prd.md`.
 

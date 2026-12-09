@@ -221,7 +221,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         if (purpose === "report") return `${head}\n내부 보고용 한 줄: ${finding.reason}`;
         return `${head}\n서명 전에 확인할 점: ${finding.reason}\n근거: ${finding.quote}`;
       });
-    const text = [`NDA 신호등 (가상) · ${ROLE_LABEL[body.role]} · ${PURPOSE_LABEL[purpose]}`, ...lines, "법률 자문이 아닌 검토 보조"].join("\n\n");
+    const text = [`NDA Brief · ${ROLE_LABEL[body.role]} · ${PURPOSE_LABEL[purpose]}`, ...lines, "법률 자문이 아닌 검토 보조"].join("\n\n");
     await navigator.clipboard.writeText(text);
     setMessage("수정 요청 목록을 복사했어요.");
   }
@@ -499,7 +499,7 @@ function clamp(value: number, length: number) {
 function ShareView({ payload }: { payload: SharePayload }) {
   return (
     <Shell step={3}>
-      <p className="text-xs text-muted">공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
+      <p className="text-xs text-muted">NDA Brief · 공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
       <h1 className="mt-2 text-[24px] font-semibold leading-8">{leadLine(payload.summary)}</h1>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">
         <SignalMark color="red" label={`고위험 ${payload.summary.red}`} />

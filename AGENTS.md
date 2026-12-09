@@ -16,7 +16,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Project rules (NDA 신호등)
+## Project rules (NDA Brief)
 
 - 실제 계약서·개인정보를 넣지 않는다. 샘플·테스트·문서는 가상 문서만 쓴다.
 - 원문·업로드 파일을 저장하지 않는다(no-store). 서버 저장소·DB·로그에 본문과 파일명을 남기지 않는다.
