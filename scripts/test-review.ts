@@ -9,6 +9,7 @@ import { maskText } from "../src/lib/privacy/mask";
 import { findPersonalInfo } from "../src/lib/privacy/personal";
 import { screenDocument } from "../src/lib/screen/index";
 import { shouldResetDocument } from "../src/lib/document-session";
+import { resetUploadState } from "../src/lib/client-store";
 import { groupCountFor, splitGroups } from "../src/lib/review/budget";
 import { revisionLetter } from "../src/lib/revision-letter";
 
@@ -103,6 +104,40 @@ export function runFatalTests() {
   assert((letter?.match(/^\d+\. /gm) ?? []).length === reds + yellows, "고위험 다음 주의만 포함");
   assert(revisionLetter({ findings: once.findings.map((finding) => ({ ...finding, color: "green" })), chunks: once.chunks }) === null, "수정 요청 사항 없음");
   for (const finding of once.findings) assert(finding.reason.length <= 40 && !finding.reason.includes("!"), "사유는 한 줄 40자");
+
+  const memory = () => {
+    const map = new Map<string, string>();
+    return {
+      get length() {
+        return map.size;
+      },
+      key(index: number) {
+        return [...map.keys()][index] ?? null;
+      },
+      getItem(key: string) {
+        return map.get(key) ?? null;
+      },
+      setItem(key: string, value: string) {
+        map.set(key, value);
+      },
+      removeItem(key: string) {
+        map.delete(key);
+      },
+    };
+  };
+  const session = memory();
+  const local = memory();
+  session.setItem("nda-signal:draft", "계약 본문");
+  session.setItem("nda-signal:active", "doc-1");
+  local.setItem("nda-signal:prefs", "{}");
+  const previousSession = globalThis.sessionStorage;
+  const previousLocal = globalThis.localStorage;
+  Object.assign(globalThis, { sessionStorage: session, localStorage: local });
+  const next = resetUploadState();
+  Object.assign(globalThis, { sessionStorage: previousSession, localStorage: previousLocal });
+  assert(next === "/", "다른 문서 올리기는 업로드로 돌아감");
+  assert(session.getItem("nda-signal:draft") === null && session.getItem("nda-signal:active") === null, "문서와 글이 지워짐");
+  assert(local.getItem("nda-signal:prefs") === null, "이전 선택도 지워짐");
 
   assert(groupCountFor(11) === 2, "11개 조항은 두 묶음");
   const groups = splitGroups([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 2);

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import expected from "../data/samples/expected.json" with { type: "json" };
 import { screenDocument } from "../src/lib/screen/index";
+import { notNdaPanel } from "../src/lib/screen/panel";
 import { findingsFromRules, summarize } from "../src/lib/review/rules-lite";
 import { runFatalTests } from "./test-review";
 import type { Color, Role } from "../src/lib/types";
@@ -119,6 +120,31 @@ check(
     msaPlainReport.clauseCount > 1,
   `verdict=${msaPlainReport.isNda.verdict} label=${msaPlainReport.contractTypeGuess.label} clauses=${msaPlainReport.clauseCount} signals=${msaPlainReport.decisiveSignals.map((signal) => signal.signal).join(",")}`,
 );
+
+function assertNotNdaScreen(name: string, report: ReturnType<typeof screenDocument>) {
+  const panel = notNdaPanel(report);
+  if (!panel) {
+    check(name, false, "panel missing");
+    return;
+  }
+  const visible = `${panel.verdict}\n${panel.primaryLabel}`;
+  const blocked = ["주는 쪽", "받는 쪽", "쌍방", "방향", "서명 전 검토", "상대방 수정 요청", "내부 보고", "비밀유지 조항만 검토", "그래도 NDA로 검토", "검토 시작"];
+  check(
+    name,
+    panel.showDirection === false &&
+      panel.showPurpose === false &&
+      panel.showOverride === false &&
+      panel.showReviewStart === false &&
+      panel.showClauseOnly === false &&
+      panel.primaryLabel === "다른 문서 올리기" &&
+      panel.href === "/" &&
+      blocked.every((label) => !visible.includes(label)),
+    panel.verdict,
+  );
+}
+
+assertNotNdaScreen("sales screen hides review controls", screenDocument(readFileSync(new URL("../data/samples/not-nda-sales.md", import.meta.url), "utf8")));
+assertNotNdaScreen("pasted service screen hides review controls", msaPlainReport);
 
 const toxicPlain = plainPaste(readFileSync(new URL("../data/samples/nda-toxic.md", import.meta.url), "utf8"));
 const toxicPlainReport = screenDocument(toxicPlain);

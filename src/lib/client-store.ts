@@ -171,6 +171,11 @@ export function undoClause(docHash: string, clauseId: string) {
   return confirmMap(docHash);
 }
 
+export function resetUploadState() {
+  clearRecords();
+  return "/";
+}
+
 export function clearRecords() {
   for (const store of [localStorage, sessionStorage]) {
     const keys: string[] = [];

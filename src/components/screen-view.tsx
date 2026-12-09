@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { readDraftFor, readPrefs, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
+import { readDraftFor, readPrefs, resetUploadState, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
+import { notNdaPanel } from "@/lib/screen/panel";
 import { normalizeText } from "@/lib/review/normalize";
 import { chunkDocument } from "@/lib/review/chunk";
 import { PURPOSE_LABEL, ROLE_LABEL, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
@@ -45,7 +46,6 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   const [role, setRole] = useState<Role>("receiving");
   const [purpose, setPurpose] = useState<Purpose>(() => (typeof window === "undefined" ? "sign" : readPrefs().purpose ?? "sign"));
   const [accepted, setAccepted] = useState(false);
-  const [forceNda, setForceNda] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -161,10 +161,24 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
     );
   }
 
-  const notNda = report.isNda.verdict === "not_nda";
+  const notNda = notNdaPanel(report);
+  if (notNda) {
+    return (
+      <Shell step={2}>
+        <h1 className="text-[20px] font-semibold leading-7">{notNda.verdict}</h1>
+        <button
+          type="button"
+          onClick={() => router.push(resetUploadState())}
+          className="mt-5 w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white"
+        >
+          {notNda.primaryLabel}
+        </button>
+      </Shell>
+    );
+  }
+
   const ambiguous = report.isNda.verdict === "ambiguous";
-  const showChoices = (!notNda && (!ambiguous || accepted)) || forceNda || (notNda && report.confidentialityClauseOnly);
-  const clauseOnly = notNda && report.confidentialityClauseOnly && !forceNda;
+  const showChoices = !ambiguous || accepted;
 
   const reportPane = (
     <div className="pane rounded-[10px] border border-line bg-surface p-4">
@@ -184,7 +198,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
       {showChoices ? (
         <div className="mt-5 space-y-3">
           <fieldset>
-            <legend className="text-sm font-medium">방향 {report.estimatedRole.needsConfirm && !forceNda ? "· 당사 방향 확인" : ""}</legend>
+            <legend className="text-sm font-medium">방향 {report.estimatedRole.needsConfirm ? "· 당사 방향 확인" : ""}</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
                 <label key={value} className={`rounded-[6px] border px-2 py-2 text-center text-sm ${role === value ? "border-accent bg-bg" : "border-line"}`}>
@@ -208,7 +222,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
         </div>
       ) : null}
       <div className="mt-5 space-y-2">
-        {report.isNda.verdict === "nda" || forceNda || (ambiguous && accepted) ? (
+        {report.isNda.verdict === "nda" || (ambiguous && accepted) ? (
           <button type="button" disabled={busy} onClick={() => void startReview(false)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {busy ? "검토를 준비하는 중" : "검토 시작"}
           </button>
@@ -216,21 +230,6 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
         {ambiguous && !accepted ? (
           <button type="button" onClick={() => setAccepted(true)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white">
             NDA로 보고 진행
-          </button>
-        ) : null}
-        {clauseOnly ? (
-          <button type="button" disabled={busy} onClick={() => void startReview(true)} className="w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            {busy ? "검토를 준비하는 중" : "비밀유지 조항만 검토"}
-          </button>
-        ) : null}
-        {notNda ? (
-          <Link href="/" className={`block px-4 py-3 text-center text-sm ${forceNda || clauseOnly ? "text-muted underline" : "rounded-[10px] bg-accent font-semibold text-white"}`}>
-            다른 문서 올리기
-          </Link>
-        ) : null}
-        {notNda && !forceNda ? (
-          <button type="button" onClick={() => setForceNda(true)} className="w-full text-sm text-muted underline">
-            그래도 NDA로 검토
           </button>
         ) : null}
       </div>
