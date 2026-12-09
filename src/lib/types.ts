@@ -1,5 +1,5 @@
-export const RULES_VERSION = "r1";
-export const PROMPT_VERSION = "p1";
+export const RULES_VERSION = "r2";
+export const PROMPT_VERSION = "p2";
 export const DISCLAIMER = "법률 자문이 아닌 검토 보조";
 export const AI_NOTICE = "AI 초안 — 사람 확인 전";
 export const MIN_CHARS = 80;
@@ -87,9 +87,12 @@ export type Finding = {
   issue: string;
   colors: Record<Role, Color>;
   color: Color;
+  /** 조항 요약 — 사실 서술 한 줄 ("~에 관한 조항입니다"). */
   reason: string;
+  /** 수정 예시 — 위험일 때만, 한 문장. */
   suggestion: string;
-  check: string;
+  /** 확인할 부분 — 위험 2~3개, 주의 1개, 양호·판단 보류 없음. */
+  checks: string[];
   quote: string;
   quote_span: { start: number; end: number } | null;
   confidence: "high" | "medium" | "low";

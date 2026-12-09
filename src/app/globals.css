@@ -278,6 +278,12 @@ button:active {
     font-size: 9pt;
     margin-top: 1.5mm;
   }
+  .print-checks {
+    font-size: 9pt;
+    margin: 0.5mm 0 0 4mm;
+    padding: 0;
+    list-style: disc;
+  }
   .print-quote {
     text-decoration: underline;
   }

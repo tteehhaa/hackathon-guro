@@ -1,6 +1,7 @@
 import { bannedWordList } from "../data";
 import type { Chunk } from "./chunk";
-import { levelFields } from "./level";
+import { CHECK_LIMIT, checkList, levelFields } from "./level";
+import { ruleForChunk } from "./rules-lite";
 import type { Color, Finding, Role } from "../types";
 
 const COLORS = new Set<Color>(["red", "yellow", "green", "review"]);
@@ -16,6 +17,35 @@ function clip(value: string, max: number) {
   const sentence = clean.split(/(?<=[.。])\s+/)[0] ?? clean;
   const cut = sentence.trim();
   return cut.length > max ? cut.slice(0, max).trim() : cut;
+}
+
+/** About one line: 40 characters, with a little slack. Longer lines are replaced, not cut mid-sentence. */
+const LINE_MAX = 48;
+
+function hasTone(text: string) {
+  return bannedWordList.tone.some((word) => word && text.includes(word));
+}
+
+/** 조항 요약: one factual line. Falls back to "<issue>에 관한 조항입니다." */
+export function clauseSummary(text: string, issue: string): string {
+  const line = clip(text, 200);
+  if (!line || line.length > LINE_MAX || hasTone(line)) return `${issue || "이"}에 관한 조항입니다.`;
+  return line;
+}
+
+/** 확인할 부분: factual "~을 확인할 수 있습니다." lines only. */
+export function checkLines(values: string[]): string[] {
+  const lines: string[] = [];
+  for (const value of values) {
+    let line = clip(value, 200);
+    if (!line || hasTone(line)) continue;
+    line = line
+      .replace(/(확인합니다|확인하십시오|확인 필요|확인이 필요합니다|확인해야 합니다)\.?$/, "확인할 수 있습니다.")
+      .replace(/확인할 수 있습니다$/, "확인할 수 있습니다.");
+    if (!line.endsWith("확인할 수 있습니다.") || line.length > LINE_MAX) continue;
+    lines.push(line);
+  }
+  return [...new Set(lines)];
 }
 
 function downgrade(color: Color): Color {
@@ -82,14 +112,14 @@ export function validateAiFindings(
     const located = locateQuote(chunk.text, restoredQuote) ?? (locatedMasked ? locateQuote(chunk.text, chunk.text.slice(locatedMasked.start, locatedMasked.end)) : null);
     let reason = masked.restore(row.reason);
     let suggestion = masked.restore(typeof row.suggestion === "string" ? row.suggestion : "");
-    let check = masked.restore(typeof row.check === "string" ? row.check : "");
+    const rawChecks = checkList(row.checks ?? row.check).map((value) => masked.restore(value));
     const reasonScrub = scrub(reason);
     const suggestionScrub = scrub(suggestion);
-    const checkScrub = scrub(check);
+    const checkScrubs = rawChecks.map(scrub);
     reason = reasonScrub.text;
     suggestion = suggestionScrub.text;
-    check = checkScrub.text;
-    if (reasonScrub.hit || suggestionScrub.hit || checkScrub.hit) {
+    let checks = checkScrubs.filter((item) => !item.hit).map((item) => item.text);
+    if (reasonScrub.hit || suggestionScrub.hit || checkScrubs.some((item) => item.hit)) {
       palette = { disclosing: downgrade(palette.disclosing), receiving: downgrade(palette.receiving), mutual: downgrade(palette.mutual) };
     }
     const quoteMissing = !located;
@@ -100,16 +130,24 @@ export function validateAiFindings(
       reason = "원문 근거를 찾지 못했습니다.";
     }
     const quote = located ? chunk.text.slice(located.start, located.end) : clip(restoredQuote, 80);
-    const fields = levelFields(palette[role], clip(suggestion, 180), clip(check, 80));
+    const issue = clip(String(row.issue), 30);
+    const color = palette[role];
+    checks = checkLines(checks);
+    if (checks.length < CHECK_LIMIT[color].min) {
+      // Too few 확인할 부분 for this level: top up from the matching rule, then a plain fallback.
+      checks = [...new Set([...checks, ...ruleForChunk(chunk).rule.checks, `원문의 ${issue} 문구를 확인할 수 있습니다.`])];
+    }
+    // Drops every field the level does not show (e.g. 수정 예시 on anything but 위험).
+    const fields = levelFields(color, clip(suggestion, 180), checks);
     const finding: Finding = {
       clause_id: clauseId,
       issue_type: issueType,
-      issue: clip(String(row.issue), 30),
+      issue,
       colors: palette,
-      color: palette[role],
-      reason: clip(reason, 40),
+      color,
+      reason: quoteMissing ? reason : clauseSummary(reason, issue),
       suggestion: fields.suggestion,
-      check: fields.check,
+      checks: fields.checks,
       quote,
       quote_span: located ? { start: chunk.start + located.start, end: chunk.start + located.end } : null,
       confidence,

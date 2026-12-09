@@ -1,302 +1,421 @@
 {
-  "version": "r1",
+  "version": "r2",
   "tuning": "R6 경업 제한은 정답 세트에 맞춰 주는 쪽 green, 받는 쪽 red, 쌍방 yellow. 표시 요건이 있는 정의(marked as confidential)는 전 방향 green. 광범위 정의(any and all, whether or not marked)만 받는 쪽 red.",
   "rules": [
     {
       "id": "R1",
       "issue_type": "term_survival",
       "issue": "비밀유지 기간",
-      "any": ["in perpetuity", "indefinitely", "without time limit", "무기한"],
-      "colors": { "disclosing": "yellow", "receiving": "red", "mutual": "red" },
-      "reason": {
-        "disclosing": "종료 시점이 없습니다. 기간 설정이 필요합니다.",
-        "receiving": "종료 시점이 없어 의무가 계속됩니다.",
-        "mutual": "종료 시점이 없습니다. 기간 한정이 필요합니다."
+      "any": [
+        "in perpetuity",
+        "indefinitely",
+        "without time limit",
+        "무기한"
+      ],
+      "colors": {
+        "disclosing": "yellow",
+        "receiving": "red",
+        "mutual": "red"
       },
+      "summary": "비밀유지 기간의 종료 시점을 정하지 않은 조항입니다.",
       "suggestion": "The obligations shall continue for five (5) years from the date of disclosure and then end.",
-      "check": "종료 시점의 햇수를 확인합니다."
+      "checks": [
+        "비밀유지 의무가 끝나는 시점을 확인할 수 있습니다.",
+        "기간이 시작되는 기준일을 확인할 수 있습니다.",
+        "영업비밀에 따로 정한 기간이 있는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R4",
       "issue_type": "residuals",
       "issue": "잔존 지식",
-      "any": ["unaided memory", "residual knowledge", "residuals"],
-      "colors": { "disclosing": "red", "receiving": "green", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "기억에 남은 정보의 자유 사용을 허용합니다.",
-        "receiving": "잔존 지식의 사용을 허용합니다.",
-        "mutual": "잔존 지식 조항이 있습니다."
+      "any": [
+        "unaided memory",
+        "residual knowledge",
+        "residuals"
+      ],
+      "colors": {
+        "disclosing": "red",
+        "receiving": "green",
+        "mutual": "yellow"
       },
+      "summary": "기억에 남은 정보의 사용에 관한 조항입니다.",
       "suggestion": "Residual use shall not include trade secrets, and shall not extend to documents, files, or copies.",
-      "check": "잔존 지식에서 제외할 정보를 확인합니다."
+      "checks": [
+        "잔존 지식에서 영업비밀이 빠지는지 확인할 수 있습니다.",
+        "문서·파일·사본이 범위 밖인지 확인할 수 있습니다.",
+        "잔존 지식에 특허 실시가 포함되는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R6",
       "issue_type": "non_solicit",
       "issue": "경업·인력 유인",
-      "any": ["shall not solicit", "non-solicit", "shall not compete", "non-compete"],
-      "colors": { "disclosing": "green", "receiving": "red", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "채용 제한 문구입니다.",
-        "receiving": "비밀유지와 별도로 채용을 제한합니다.",
-        "mutual": "채용 제한은 비밀유지 밖 의무입니다."
+      "any": [
+        "shall not solicit",
+        "non-solicit",
+        "shall not compete",
+        "non-compete"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
       },
+      "summary": "비밀유지와 별도로 채용·경업을 제한하는 조항입니다.",
       "suggestion": "Delete the non-solicitation clause, or limit it to active solicitation for a short period.",
-      "check": "채용 제한의 기간과 범위를 확인합니다."
+      "checks": [
+        "채용·경업 제한의 기간을 확인할 수 있습니다.",
+        "제한 대상 인력과 사업의 범위를 확인할 수 있습니다.",
+        "공개 채용 응모가 제한 대상인지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R5",
       "issue_type": "indemnity",
       "issue": "손해배상",
-      "any": ["indemnify", "hold harmless", "liquidated damages", "penalty of"],
-      "colors": { "disclosing": "green", "receiving": "red", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "상대의 손해 보상 문구입니다.",
-        "receiving": "한도 없는 손해 보상 의무가 있습니다.",
-        "mutual": "손해 보상 문구의 한도를 확인합니다."
+      "any": [
+        "indemnify",
+        "hold harmless",
+        "liquidated damages",
+        "penalty of"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
       },
+      "summary": "위반 시 손해 보상·위약금에 관한 조항입니다.",
       "suggestion": "Each party's liability for breach shall be limited to direct damages.",
-      "check": "손해 보상의 한도를 확인합니다."
+      "checks": [
+        "손해 보상 금액에 상한이 있는지 확인할 수 있습니다.",
+        "간접 손해가 보상 범위에 드는지 확인할 수 있습니다.",
+        "보상 의무가 양쪽에 같은지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R-onesided",
       "issue_type": "remedies",
       "issue": "구제",
-      "any": ["without posting any bond", "no corresponding right", "without proof of damage"],
-      "colors": { "disclosing": "green", "receiving": "red", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "금지명령을 상대보다 쉽게 구합니다.",
-        "receiving": "금지명령 권리가 한쪽에만 있습니다.",
-        "mutual": "구제 수단이 한쪽에 치우칩니다."
+      "any": [
+        "without posting any bond",
+        "no corresponding right",
+        "without proof of damage"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
       },
+      "summary": "금지명령 등 구제 수단에 관한 조항입니다.",
       "suggestion": "Either party may seek injunctive relief, subject to the rules of the court.",
-      "check": "구제 수단이 양쪽 같은지 확인합니다."
+      "checks": [
+        "구제 수단이 양쪽에 같게 주어지는지 확인할 수 있습니다.",
+        "담보 제공 면제 문구가 있는지 확인할 수 있습니다.",
+        "손해 입증 없이 구제를 구하는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R-no-return",
       "issue_type": "retention",
       "issue": "반환·파기",
-      "any": ["no obligation to return", "may retain all copies", "no obligation to delete"],
-      "colors": { "disclosing": "red", "receiving": "green", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "반환·삭제 의무가 없습니다.",
-        "receiving": "자료 보관을 허용합니다.",
-        "mutual": "반환·삭제 의무가 없습니다."
+      "any": [
+        "no obligation to return",
+        "may retain all copies",
+        "no obligation to delete"
+      ],
+      "colors": {
+        "disclosing": "red",
+        "receiving": "green",
+        "mutual": "yellow"
       },
+      "summary": "비밀정보의 반환·삭제에 관한 조항입니다.",
       "suggestion": "On written request, the recipient shall return or destroy Confidential Information, except one copy required by law.",
-      "check": "반환·삭제 여부를 확인합니다."
+      "checks": [
+        "요청 시 반환·삭제 의무가 있는지 확인할 수 있습니다.",
+        "보관이 허용되는 사본의 범위를 확인할 수 있습니다.",
+        "삭제 사실을 알리는 절차가 있는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R2",
       "issue_type": "scope",
       "issue": "비밀정보 범위",
-      "any": ["any and all information", "whether or not marked", "no information is excluded"],
-      "colors": { "disclosing": "green", "receiving": "red", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "표시 없는 정보까지 비밀정보에 포함합니다.",
-        "receiving": "비밀정보 범위가 넓습니다.",
-        "mutual": "비밀정보 범위가 넓습니다."
+      "any": [
+        "any and all information",
+        "whether or not marked",
+        "no information is excluded"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
       },
+      "summary": "표시 여부와 관계없이 비밀정보를 정하는 조항입니다.",
       "suggestion": "Confidential Information means non-public information that is marked confidential or confirmed in writing within thirty (30) days after oral disclosure.",
-      "check": "비밀정보 표시 요건을 확인합니다."
+      "checks": [
+        "비밀정보 표시 요건이 있는지 확인할 수 있습니다.",
+        "구두 공개 정보의 서면 확인 절차를 확인할 수 있습니다.",
+        "공개된 정보가 범위에서 빠지는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R-strict",
       "issue_type": "strict_liability",
       "issue": "비밀유지 의무",
-      "any": ["regardless of fault"],
-      "colors": { "disclosing": "green", "receiving": "yellow", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "과실 없는 유출에도 책임을 묻습니다.",
-        "receiving": "주의 의무와 무관하게 책임을 묻습니다.",
-        "mutual": "무과실 책임 문구가 있습니다."
+      "any": [
+        "regardless of fault"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "yellow",
+        "mutual": "yellow"
       },
+      "summary": "과실과 관계없이 책임을 정하는 조항입니다.",
       "suggestion": "",
-      "check": "주의 의무의 기준을 확인합니다."
+      "checks": [
+        "주의 의무의 기준을 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R7",
       "issue_type": "jurisdiction",
       "issue": "준거법·관할",
-      "any": ["exclusive jurisdiction"],
-      "unless": ["non-exclusive jurisdiction", "arbitration"],
-      "colors": { "disclosing": "green", "receiving": "yellow", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "전속 관할 문구가 있습니다.",
-        "receiving": "한쪽 법원의 전속 관할입니다.",
-        "mutual": "전속 관할이 한쪽에 있습니다."
+      "any": [
+        "exclusive jurisdiction"
+      ],
+      "unless": [
+        "non-exclusive jurisdiction",
+        "arbitration"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "yellow",
+        "mutual": "yellow"
       },
+      "summary": "한쪽 법원의 전속 관할을 정하는 조항입니다.",
       "suggestion": "",
-      "check": "소송 장소가 맞는지 확인합니다."
+      "checks": [
+        "소송을 진행할 법원과 장소를 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R-compelled",
       "issue_type": "compelled_disclosure",
       "issue": "법적 공개",
-      "any": ["required by law", "court order", "compelled to disclose"],
-      "unless": ["prompt notice", "prior written notice", "prior notice", "after notice"],
-      "colors": { "disclosing": "yellow", "receiving": "green", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "강제 공개 시 사전 통지 문구가 없습니다.",
-        "receiving": "법령상 공개를 허용합니다.",
-        "mutual": "강제 공개 전 통지 여부를 확인합니다."
+      "any": [
+        "required by law",
+        "court order",
+        "compelled to disclose"
+      ],
+      "unless": [
+        "prompt notice",
+        "prior written notice",
+        "prior notice",
+        "after notice"
+      ],
+      "colors": {
+        "disclosing": "yellow",
+        "receiving": "green",
+        "mutual": "yellow"
       },
+      "summary": "법에 따른 강제 공개에 관한 조항입니다.",
       "suggestion": "",
-      "check": "강제 공개 전 통지 여부를 확인합니다."
+      "checks": [
+        "강제 공개 전 통지 절차가 있는지 확인할 수 있습니다."
+      ]
     },
     {
       "id": "R-archive",
       "issue_type": "return_archive",
       "issue": "반환·파기",
-      "any": ["archival copy", "legal files"],
-      "colors": { "disclosing": "yellow", "receiving": "green", "mutual": "yellow" },
-      "reason": {
-        "disclosing": "보관 사본을 허용합니다.",
-        "receiving": "보관 사본 예외가 있습니다.",
-        "mutual": "보관 사본 예외가 있습니다."
+      "any": [
+        "archival copy",
+        "legal files"
+      ],
+      "colors": {
+        "disclosing": "yellow",
+        "receiving": "green",
+        "mutual": "yellow"
       },
+      "summary": "보관 사본 예외에 관한 조항입니다.",
       "suggestion": "",
-      "check": "보관 사본의 범위를 확인합니다."
+      "checks": [
+        "보관이 허용되는 사본의 범위를 확인할 수 있습니다."
+      ]
     },
     {
       "id": "G-purpose",
       "issue_type": "purpose",
       "issue": "사용 목적",
-      "any": ["solely for the purpose", "only for the purpose", "permitted purpose"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "사용 목적을 한정합니다.",
-        "receiving": "사용 목적을 한정합니다.",
-        "mutual": "사용 목적을 한정합니다."
+      "any": [
+        "solely for the purpose",
+        "only for the purpose",
+        "permitted purpose"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "정보의 사용 목적을 한정하는 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-exclusions",
       "issue_type": "exclusions",
       "issue": "예외",
-      "any": ["does not include", "publicly available", "independently developed"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "표준 예외가 있습니다.",
-        "receiving": "표준 예외가 있습니다.",
-        "mutual": "표준 예외가 있습니다."
+      "any": [
+        "does not include",
+        "publicly available",
+        "independently developed"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "비밀정보에서 빠지는 예외에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-return",
       "issue_type": "return_destroy",
       "issue": "반환·파기",
-      "any": ["return or destroy"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "반환 또는 파기 의무가 있습니다.",
-        "receiving": "반환 또는 파기 의무가 있습니다.",
-        "mutual": "반환 또는 파기 의무가 있습니다."
+      "any": [
+        "return or destroy"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "비밀정보의 반환·파기에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-term",
       "issue_type": "term_survival",
       "issue": "비밀유지 기간",
-      "any": ["shall survive", "remain in effect"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "비밀유지 기간이 정해져 있습니다.",
-        "receiving": "비밀유지 기간이 정해져 있습니다.",
-        "mutual": "비밀유지 기간이 정해져 있습니다."
+      "any": [
+        "shall survive",
+        "remain in effect"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "비밀유지 기간에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-definition",
       "issue_type": "definition",
       "issue": "비밀정보 정의",
-      "any": ["confidential information\" means", "marked as confidential", "비밀정보란"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "비밀정보 정의가 있습니다.",
-        "receiving": "비밀정보 정의가 있습니다.",
-        "mutual": "비밀정보 정의가 있습니다."
+      "any": [
+        "confidential information\" means",
+        "marked as confidential",
+        "비밀정보란"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "비밀정보의 정의에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-duty",
       "issue_type": "obligations",
       "issue": "비밀유지 의무",
-      "any": ["shall not disclose", "reasonable care", "hold in confidence"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "비밀유지 의무가 있습니다.",
-        "receiving": "비밀유지 의무가 있습니다.",
-        "mutual": "비밀유지 의무가 있습니다."
+      "any": [
+        "shall not disclose",
+        "reasonable care",
+        "hold in confidence"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "비밀유지 의무에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-license",
       "issue_type": "no_license",
       "issue": "권리 비부여",
-      "any": ["no license", "grants a license"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "권리 비부여 문구가 있습니다.",
-        "receiving": "권리 비부여 문구가 있습니다.",
-        "mutual": "권리 비부여 문구가 있습니다."
+      "any": [
+        "no license",
+        "grants a license"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "권리를 부여하지 않는다는 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-law",
       "issue_type": "governing_law",
       "issue": "준거법·관할",
-      "any": ["non-exclusive jurisdiction", "either party may seek", "governed by the laws of"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "준거법 문구가 있습니다.",
-        "receiving": "준거법 문구가 있습니다.",
-        "mutual": "준거법 문구가 있습니다."
+      "any": [
+        "non-exclusive jurisdiction",
+        "either party may seek",
+        "governed by the laws of"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "준거법과 관할에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "G-misc",
       "issue_type": "boilerplate",
       "issue": "기타",
-      "any": ["entire agreement", "amended only in writing"],
-      "colors": { "disclosing": "green", "receiving": "green", "mutual": "green" },
-      "reason": {
-        "disclosing": "절차 조항입니다.",
-        "receiving": "절차 조항입니다.",
-        "mutual": "절차 조항입니다."
+      "any": [
+        "entire agreement",
+        "amended only in writing"
+      ],
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
       },
+      "summary": "계약 변경 등 절차에 관한 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     },
     {
       "id": "R0",
       "issue_type": "other",
       "issue": "추가 확인",
-      "any": ["*"],
-      "colors": { "disclosing": "review", "receiving": "review", "mutual": "review" },
-      "reason": {
-        "disclosing": "패턴에 없는 조항입니다. 직접 확인합니다.",
-        "receiving": "패턴에 없는 조항입니다. 직접 확인합니다.",
-        "mutual": "패턴에 없는 조항입니다. 직접 확인합니다."
+      "any": [
+        "*"
+      ],
+      "colors": {
+        "disclosing": "review",
+        "receiving": "review",
+        "mutual": "review"
       },
+      "summary": "규칙 목록에 없는 조항입니다.",
       "suggestion": "",
-      "check": ""
+      "checks": []
     }
   ]
 }

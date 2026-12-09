@@ -55,7 +55,7 @@ export function findingsFromRules(
   const findings: Finding[] = chunks.map((chunk) => {
     const { rule, quote } = ruleForChunk(chunk);
     const colors = rule.colors as Record<Role, Color>;
-    const fields = levelFields(colors[role], rule.suggestion, "check" in rule ? String(rule.check) : "");
+    const fields = levelFields(colors[role], rule.suggestion, rule.checks);
     const at = chunk.text.indexOf(quote);
     return {
       clause_id: chunk.id,
@@ -63,9 +63,9 @@ export function findingsFromRules(
       issue: rule.issue,
       colors,
       color: colors[role],
-      reason: rule.reason[role],
+      reason: rule.summary,
       suggestion: fields.suggestion,
-      check: fields.check,
+      checks: fields.checks,
       quote,
       quote_span: at >= 0 ? { start: chunk.start + at, end: chunk.start + at + quote.length } : null,
       confidence: rule.id === "R0" ? "low" : "high",

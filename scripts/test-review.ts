@@ -4,7 +4,11 @@ import { extractDocx } from "../src/lib/review/extract/docx";
 import { pdfMeta } from "../src/lib/review/extract/pdf";
 import { docHash, reviewKey } from "../src/lib/review/fingerprint";
 import { findingsFromRules } from "../src/lib/review/rules-lite";
-import { locateQuote } from "../src/lib/review/validate";
+import { locateQuote, validateAiFindings } from "../src/lib/review/validate";
+import { chunkDocument } from "../src/lib/review/chunk";
+import { CHECK_LIMIT } from "../src/lib/review/level";
+import { bannedWordList, rulesLiteData } from "../src/lib/data";
+import type { Color, Finding, Role } from "../src/lib/types";
 import { maskText } from "../src/lib/privacy/mask";
 import { findPersonalInfo } from "../src/lib/privacy/personal";
 import { screenDocument } from "../src/lib/screen/index";
@@ -97,20 +101,85 @@ export function runFatalTests() {
   const letter = revisionLetter({ findings: once.findings, chunks: once.chunks });
   assert(letter?.startsWith("보내주신 비밀유지계약서 검토 후 아래 조항의 수정을 요청드립니다."), "수정 요청서 시작");
   assert(letter?.trimEnd().endsWith("검토 후 회신 부탁드립니다."), "수정 요청서 끝");
-  assert(Boolean(letter?.includes("현행:") && letter.includes("수정 제안(예시):") && letter.includes("사유:") && letter.includes("확인 요청:") && letter.includes("제")), "수정 요청서 항목");
+  assert(Boolean(letter?.includes("현행:") && letter.includes("수정 제안(예시):") && letter.includes("확인 요청:") && letter.includes("제")), "수정 요청서 항목");
+  assert(!letter?.includes("사유") && !letter?.includes("확인할 수 있습니다"), "수정 요청서에 사유 없음, 확인 요청은 부탁 문장");
   assert(!letter?.includes("수정안:") && !letter?.includes("법률 자문") && !letter?.includes("AI") && !letter?.includes("Ltd") && !letter?.includes("고위험"), "수정 요청서에 면책·회사명·고위험 없음");
+  for (const block of (letter ?? "").split("\n\n").filter((part) => /^\d+\. /.test(part))) {
+    const red = block.includes("수정 제안(예시):");
+    const fields = block.split("\n").slice(1).map((line) => line.split(":")[0]);
+    const want = red ? ["현행", "수정 제안(예시)", "확인 요청"] : ["현행", "확인 요청"];
+    assert(fields.join("|") === want.join("|"), `수정 요청서 순서: ${fields.join("/")}`);
+  }
+
+  const tone = (text: string) => bannedWordList.tone.some((word) => text.includes(word));
+  const levelOk = (finding: Finding, name: string) => {
+    const limit = CHECK_LIMIT[finding.color];
+    assert(finding.checks.length >= limit.min && finding.checks.length <= limit.max, `${name}: ${finding.color} 확인할 부분 ${finding.checks.length}개`);
+    if (finding.color !== "red") assert(finding.suggestion === "", `${name}: 위험이 아니면 수정 예시 없음`);
+    assert(finding.reason.length <= 48 && !finding.reason.includes("!") && !tone(finding.reason), `${name}: 조항 요약 한 줄·평가 표현 없음 (${finding.reason})`);
+    for (const line of finding.checks) {
+      assert(line.endsWith("확인할 수 있습니다.") && line.length <= 48 && !tone(line), `${name}: 확인할 부분 문체 (${line})`);
+    }
+  };
+  for (const role of ["receiving", "disclosing", "mutual"] as Role[]) {
+    for (const finding of findingsFromRules(toxic, role, "rules").findings) levelOk(finding, `rules ${role} ${finding.issue}`);
+    for (const finding of findingsFromRules(fair, role, "rules").findings) levelOk(finding, `rules fair ${role} ${finding.issue}`);
+  }
   for (const finding of once.findings) {
-    if (finding.color !== "red") assert(finding.suggestion === "", "양호·주의·보류에는 수정 예시 없음");
-    if (finding.color !== "yellow") assert(finding.check === "", "주의가 아니면 확인할 점 없음");
+    if (finding.color === "red") assert(finding.suggestion !== "", "위험에는 수정 예시 1문장");
   }
-  const disclosing = findingsFromRules(toxic, "disclosing", "rules");
-  for (const finding of disclosing.findings) {
-    if (finding.color !== "red") assert(finding.suggestion === "", "다른 방향의 양호에도 수정 예시 없음");
-    if (finding.color === "green" || finding.color === "review") assert(finding.check === "", "양호·보류에는 확인할 점 없음");
+
+  for (const rule of rulesLiteData.rules) {
+    const colors = Object.values(rule.colors) as Color[];
+    assert(rule.summary.endsWith("조항입니다.") && rule.summary.length <= 40 && !tone(rule.summary), `${rule.id} 조항 요약`);
+    for (const line of rule.checks) assert(line.endsWith("확인할 수 있습니다.") && line.length <= 40 && !tone(line), `${rule.id} 확인할 부분`);
+    if (colors.includes("red")) assert(rule.checks.length >= 2 && rule.checks.length <= 3 && rule.suggestion !== "", `${rule.id} 위험: 확인할 부분 2~3개와 수정 예시`);
+    if (colors.includes("yellow")) assert(rule.checks.length >= 1, `${rule.id} 주의: 확인할 부분 1개 이상`);
+    if (!colors.includes("red") && !colors.includes("yellow")) assert(rule.checks.length === 0 && rule.suggestion === "", `${rule.id} 양호·판단 보류: 조항 요약만`);
   }
-  const reds = once.findings.filter((finding) => finding.color === "red").length;
-  const yellows = once.findings.filter((finding) => finding.color === "yellow").length;
-  assert((letter?.match(/^\d+\. /gm) ?? []).length === reds + yellows, "위험 다음 주의만 포함");
+
+  const aiChunks = chunkDocument(toxic).slice(0, 4);
+  const identity = new Map(aiChunks.map((chunk) => [chunk.id, { text: chunk.text, restore: (value: string) => value }]));
+  const quoteOf = (id: number) => aiChunks.find((chunk) => chunk.id === id)?.text.slice(0, 20) ?? "";
+  const ids = aiChunks.map((chunk) => chunk.id);
+  const row = (id: number, color: Color, extra: Record<string, unknown>) => ({
+    clause_id: id,
+    issue_type: "other",
+    issue: "비밀유지 기간",
+    colors: { disclosing: color, receiving: color, mutual: color },
+    quote: quoteOf(id),
+    confidence: "high",
+    reason: "비밀유지 기간에 관한 조항입니다.",
+    suggestion: "",
+    checks: [],
+    ...extra,
+  });
+  const validated = validateAiFindings(
+    {
+      findings: [
+        row(ids[0]!, "green", { suggestion: "Delete this.", checks: ["기간을 확인할 수 있습니다."] }),
+        row(ids[1]!, "yellow", { suggestion: "Delete this.", checks: ["기간을 확인할 수 있습니다.", "범위를 확인할 수 있습니다.", "장소를 확인할 수 있습니다."] }),
+        row(ids[2]!, "red", { reason: "받는 쪽에 매우 불리합니다.", suggestion: "Limit the term to five years.", checks: ["종료 시점을 확인해야 합니다.", "기준일을 확인합니다."] }),
+        row(ids[3]!, "review", { suggestion: "Delete this.", checks: ["기간을 확인할 수 있습니다."] }),
+      ],
+    },
+    aiChunks,
+    identity,
+    "receiving",
+  );
+  const byClause = new Map(validated.findings.map((finding) => [finding.clause_id, finding]));
+  const green = byClause.get(ids[0]!);
+  const yellow = byClause.get(ids[1]!);
+  const red = byClause.get(ids[2]!);
+  const pending = byClause.get(ids[3]!);
+  assert(green && green.suggestion === "" && green.checks.length === 0, "서버 검증: 양호는 조항 요약만");
+  assert(pending && pending.suggestion === "" && pending.checks.length === 0, "서버 검증: 판단 보류는 조항 요약만");
+  assert(yellow && yellow.suggestion === "" && yellow.checks.length === 1, "서버 검증: 주의는 확인할 부분 1개, 수정 예시 버림");
+  assert(red && red.suggestion !== "" && red.checks.length >= 2 && red.checks.length <= 3, "서버 검증: 위험은 확인할 부분 2~3개와 수정 예시");
+  assert(red && !tone(red.reason) && red.reason.endsWith("조항입니다."), `서버 검증: 평가 표현 요약은 사실 요약으로 바꿈 (${red?.reason})`);
+  assert(red && red.checks.every((line) => !tone(line) && line.endsWith("확인할 수 있습니다.")), `서버 검증: 확인할 부분 문체 (${red?.checks.join(" / ")})`);
+  for (const finding of validated.findings) levelOk(finding, `ai ${finding.color}`);
+
   for (const file of [
     "src/components/review-view.tsx",
     "src/components/print-report.tsx",
@@ -118,12 +187,21 @@ export function runFatalTests() {
     "src/components/screen-view.tsx",
     "src/lib/share.ts",
     "src/lib/revision-letter.ts",
+    "src/lib/review/prompt.ts",
+    "src/lib/review/validate.ts",
+    "data/prompts/review-p2.md",
+    "data/rules-lite.json",
+    "data/suggestions.json",
     "data/loading-tips.json",
   ]) {
-    assert(!readFileSync(new URL(`../${file}`, import.meta.url), "utf8").includes("고위험"), `${file}에 고위험 없음`);
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    for (const word of ["고위험", "검토 의견", "확인할 점", "왜 문제인지", "사유"]) assert(!source.includes(word), `${file}에 ${word} 없음`);
   }
+  const shellSource = readFileSync(new URL("../src/components/shell.tsx", import.meta.url), "utf8");
+  const printSource = readFileSync(new URL("../src/components/print-report.tsx", import.meta.url), "utf8");
+  assert(shellSource.includes("법률 자문이 아닌 검토 보조") && shellSource.includes("AI 초안 — 사람 확인 전"), "화면 면책 문구 유지");
+  assert(printSource.includes("법률 자문이 아닌 검토 보조 · AI 초안 — 사람 확인 전"), "인쇄본 면책 문구 유지");
   assert(revisionLetter({ findings: once.findings.map((finding) => ({ ...finding, color: "green" })), chunks: once.chunks }) === null, "수정 요청 사항 없음");
-  for (const finding of once.findings) assert(finding.reason.length <= 40 && !finding.reason.includes("!"), "사유는 한 줄 40자");
 
   const memory = () => {
     const map = new Map<string, string>();

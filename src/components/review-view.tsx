@@ -9,7 +9,7 @@ import { normalizeText } from "@/lib/review/normalize";
 import { revisionLetter } from "@/lib/revision-letter";
 import { decodeShare, type SharePayload } from "@/lib/share";
 import { PrintReport } from "./print-report";
-import { levelFields } from "@/lib/review/level";
+import { shownFields } from "@/lib/review/level";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell, SignalMark } from "./shell";
 import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
@@ -30,8 +30,8 @@ function recolor(body: ReviewBody, role: Role): ReviewBody {
     summary: body.summaryByRole[role],
     findings: body.findings.map((finding) => {
       const color = finding.colors[role];
-      const fields = levelFields(color, finding.suggestion, finding.check);
-      return { ...finding, color, suggestion: fields.suggestion, check: fields.check };
+      const fields = shownFields({ ...finding, color });
+      return { ...finding, color, suggestion: fields.suggestion, checks: fields.checks };
     }),
   };
 }
@@ -278,6 +278,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         const id = String(finding.clause_id);
         const open = selectedId === id;
         const chunk = body.chunks.find((item) => item.id === finding.clause_id);
+        const shown = shownFields(finding);
         return (
           <article
             key={`${finding.clause_id}-${finding.issue_type}`}
@@ -299,18 +300,20 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             </button>
             {open ? (
               <div className="card-expand mt-2 space-y-2 text-sm leading-[22px]">
-                <p className="text-[12px] font-medium">검토 의견</p>
+                <p className="text-[12px] font-medium">조항 요약</p>
                 <p>{finding.reason}</p>
-                {finding.color === "red" && finding.suggestion ? (
+                {shown.checks.length > 0 ? (
                   <>
-                    <p className="text-[12px] font-medium">수정 예시</p>
-                    <p>{finding.suggestion}</p>
+                    <p className="text-[12px] font-medium">확인할 부분</p>
+                    <ul className="list-disc space-y-0.5 pl-4" aria-label="확인할 부분">
+                      {shown.checks.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
                   </>
                 ) : null}
-                {finding.color === "yellow" && finding.check ? (
+                {shown.suggestion ? (
                   <>
-                    <p className="text-[12px] font-medium">확인할 점</p>
-                    <p>{finding.check}</p>
+                    <p className="text-[12px] font-medium">수정 예시</p>
+                    <p>{shown.suggestion}</p>
                   </>
                 ) : null}
                 {finding.quote ? <p className="text-[12px] leading-[18px] text-muted">“{finding.quote}”</p> : null}
@@ -512,8 +515,7 @@ function buildMarks(body: ReviewBody, text: string, filter: Color | "all"): Sour
       detail: {
         title: `${COLOR_LABEL[finding.color]} · ${finding.issue}`,
         reason: finding.reason,
-        suggestion: finding.color === "red" ? finding.suggestion : "",
-        check: finding.color === "yellow" ? finding.check : "",
+        ...shownFields(finding),
       },
     });
   }

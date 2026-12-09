@@ -8,7 +8,7 @@ export type SourceDetail = {
   title: string;
   reason: string;
   suggestion: string;
-  check: string;
+  checks: string[];
 };
 
 export type SourceMark = {
@@ -151,18 +151,20 @@ function ClauseBlock({
           onKeyDown={(event) => event.stopPropagation()}
         >
           <p className="font-semibold">{mark.detail.title}</p>
-          <p className="mt-2 text-[12px] font-medium">검토 의견</p>
+          <p className="mt-2 text-[12px] font-medium">조항 요약</p>
           <p className="mt-1">{mark.detail.reason}</p>
+          {mark.detail.checks.length > 0 ? (
+            <>
+              <p className="mt-2 text-[12px] font-medium">확인할 부분</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted" aria-label="확인할 부분">
+                {mark.detail.checks.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </>
+          ) : null}
           {mark.detail.suggestion ? (
             <>
               <p className="mt-2 text-[12px] font-medium">수정 예시</p>
               <p className="mt-1 text-muted">{mark.detail.suggestion}</p>
-            </>
-          ) : null}
-          {mark.detail.check ? (
-            <>
-              <p className="mt-2 text-[12px] font-medium">확인할 점</p>
-              <p className="mt-1 text-muted">{mark.detail.check}</p>
             </>
           ) : null}
           <button

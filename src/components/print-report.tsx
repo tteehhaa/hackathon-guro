@@ -1,3 +1,4 @@
+import { shownFields } from "@/lib/review/level";
 import { PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewChunk, type Role, type Summary } from "@/lib/types";
 
 const SHORT: Record<Color, string> = { red: "위험", yellow: "주의", green: "양호", review: "판단 보류" };
@@ -43,7 +44,7 @@ export function PrintReport({
       {blocks.map((block) => {
         const finding = block.finding;
         const tone = finding?.color;
-        const flagged = tone === "red" || tone === "yellow" || tone === "review";
+        const shown = finding ? shownFields(finding) : null;
         const quote = finding?.quote ?? "";
         const at = quote ? block.body.indexOf(quote) : -1;
         return (
@@ -60,11 +61,18 @@ export function PrintReport({
                 block.body
               )}
             </p>
-            {flagged && finding ? (
+            {finding && shown ? (
               <>
-                <p className="print-note">검토 의견: {finding.reason}</p>
-                {tone === "red" && finding.suggestion ? <p className="print-note">수정 예시: {finding.suggestion}</p> : null}
-                {tone === "yellow" && finding.check ? <p className="print-note">확인할 점: {finding.check}</p> : null}
+                <p className="print-note">조항 요약: {finding.reason}</p>
+                {shown.checks.length > 0 ? (
+                  <>
+                    <p className="print-note">확인할 부분:</p>
+                    <ul className="print-checks">
+                      {shown.checks.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                  </>
+                ) : null}
+                {shown.suggestion ? <p className="print-note">수정 예시: {shown.suggestion}</p> : null}
               </>
             ) : null}
           </section>

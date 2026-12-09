@@ -14,10 +14,12 @@
    green = 양호
    review = 판단 보류
 3. quote에는 그 조항 원문을 글자 그대로 짧게 복사한다. 요약하거나 번역하지 않는다. 근거가 없으면 red와 yellow를 쓰지 말고 review나 green을 쓴다.
-4. reason은 검토 의견이다. 우리 입장(our_role) 기준 한국어 한 문장, 40자 이내. 합니다체 또는 명사형으로 끝낸다. "~로 보입니다", "~할 수 있습니다", 느낌표, "AI"라는 말은 쓰지 않는다.
-   suggestion은 수정 예시 한 문장이다. our_role의 색이 red일 때만 쓴다. yellow, green, review는 빈 문자열이다.
-   check는 확인할 점 한 문장이다. our_role의 색이 yellow일 때만 쓴다. 수정 문구를 넣지 않는다. red, green, review는 빈 문자열이다.
-   green과 review에는 suggestion과 check를 절대 넣지 않는다. yellow에는 suggestion을 넣지 않는다.
+4. 문구는 등급마다 정해진 것만 쓴다. 모든 줄은 한국어 한 문장, 40자 안팎이다.
+   reason = 조항 요약. 모든 등급에 한 줄. 이 조항이 무엇을 정하는지 사실만 적고 "~에 관한 조항입니다" 또는 "~을 정하는 조항입니다"로 끝낸다.
+   checks = 확인할 부분. 문자열 배열이다. 각 줄은 원문에서 확인할 수 있는 사실을 가리키고 "~을 확인할 수 있습니다"로 끝낸다.
+     our_role의 색이 red면 2~3개, yellow면 1개, green과 review면 빈 배열이다.
+   suggestion = 수정 예시. our_role의 색이 red일 때만 영문 한 문장. yellow, green, review는 빈 문자열이다.
+5. 문체: 의견·판단·평가처럼 들리는 말을 쓰지 않는다. "위험합니다", "불리합니다", "유리합니다", "~해야 합니다", "필요합니다", "권고", "권장", "바람직", "문제" 같은 단정·평가 표현은 금지한다. 사실 서술과 "확인할 수 있습니다"로만 쓴다. 느낌표와 "AI"라는 말은 쓰지 않는다.
 
 [색 기준 예시]
 - 비밀유지 기간에 끝이 없으면 receiving=red, disclosing=yellow, mutual=red. 햇수가 있으면 green.
@@ -30,3 +32,4 @@
 
 [출력]
 지정된 JSON만. 다른 말은 하지 않는다. 확정 표현(위법, 무효, 불법, 서명하지 마세요)은 쓰지 않는다.
+예: {"reason":"비밀유지 기간의 종료 시점을 정하지 않은 조항입니다.","checks":["비밀유지 의무가 끝나는 시점을 확인할 수 있습니다.","기간이 시작되는 기준일을 확인할 수 있습니다."],"suggestion":"The obligations shall continue for five (5) years from the date of disclosure."}
