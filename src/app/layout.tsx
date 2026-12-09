@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 const title = "NDA 브리프";
-const description = "영문 NDA를 올리면, 우리에게 불리한 조항과 고칠 문구를 바로 보여 줍니다. 법률 자문이 아닌 검토 보조입니다.";
+const description = "불리한 조항과 고칠 문구를 바로 보여 주는 NDA 검토 보조";
 
 export const metadata: Metadata = {
   title,
