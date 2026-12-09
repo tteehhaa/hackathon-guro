@@ -3,6 +3,7 @@ import { chunkDocument, type Chunk } from "./chunk";
 import { confidentialityChunks } from "../screen";
 import { normalizeText } from "./normalize";
 import { excerptAt, includesTerm } from "../text-match";
+import { levelFields } from "./level";
 import type { Color, Finding, Role, Summary } from "../types";
 
 type Rule = (typeof rulesLiteData.rules)[number];
@@ -54,6 +55,7 @@ export function findingsFromRules(
   const findings: Finding[] = chunks.map((chunk) => {
     const { rule, quote } = ruleForChunk(chunk);
     const colors = rule.colors as Record<Role, Color>;
+    const fields = levelFields(colors[role], rule.suggestion, "check" in rule ? String(rule.check) : "");
     const at = chunk.text.indexOf(quote);
     return {
       clause_id: chunk.id,
@@ -62,7 +64,8 @@ export function findingsFromRules(
       colors,
       color: colors[role],
       reason: rule.reason[role],
-      suggestion: rule.suggestion,
+      suggestion: fields.suggestion,
+      check: fields.check,
       quote,
       quote_span: at >= 0 ? { start: chunk.start + at, end: chunk.start + at + quote.length } : null,
       confidence: rule.id === "R0" ? "low" : "high",

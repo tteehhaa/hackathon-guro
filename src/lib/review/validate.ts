@@ -1,5 +1,6 @@
 import { bannedWordList } from "../data";
 import type { Chunk } from "./chunk";
+import { levelFields } from "./level";
 import type { Color, Finding, Role } from "../types";
 
 const COLORS = new Set<Color>(["red", "yellow", "green", "review"]);
@@ -81,11 +82,14 @@ export function validateAiFindings(
     const located = locateQuote(chunk.text, restoredQuote) ?? (locatedMasked ? locateQuote(chunk.text, chunk.text.slice(locatedMasked.start, locatedMasked.end)) : null);
     let reason = masked.restore(row.reason);
     let suggestion = masked.restore(typeof row.suggestion === "string" ? row.suggestion : "");
+    let check = masked.restore(typeof row.check === "string" ? row.check : "");
     const reasonScrub = scrub(reason);
     const suggestionScrub = scrub(suggestion);
+    const checkScrub = scrub(check);
     reason = reasonScrub.text;
     suggestion = suggestionScrub.text;
-    if (reasonScrub.hit || suggestionScrub.hit) {
+    check = checkScrub.text;
+    if (reasonScrub.hit || suggestionScrub.hit || checkScrub.hit) {
       palette = { disclosing: downgrade(palette.disclosing), receiving: downgrade(palette.receiving), mutual: downgrade(palette.mutual) };
     }
     const quoteMissing = !located;
@@ -96,6 +100,7 @@ export function validateAiFindings(
       reason = "원문 근거를 찾지 못했습니다.";
     }
     const quote = located ? chunk.text.slice(located.start, located.end) : clip(restoredQuote, 80);
+    const fields = levelFields(palette[role], clip(suggestion, 180), clip(check, 80));
     const finding: Finding = {
       clause_id: clauseId,
       issue_type: issueType,
@@ -103,7 +108,8 @@ export function validateAiFindings(
       colors: palette,
       color: palette[role],
       reason: clip(reason, 40),
-      suggestion: clip(suggestion, 180),
+      suggestion: fields.suggestion,
+      check: fields.check,
       quote,
       quote_span: located ? { start: chunk.start + located.start, end: chunk.start + located.end } : null,
       confidence,

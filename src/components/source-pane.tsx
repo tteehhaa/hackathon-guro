@@ -8,6 +8,7 @@ export type SourceDetail = {
   title: string;
   reason: string;
   suggestion: string;
+  check: string;
 };
 
 export type SourceMark = {
@@ -150,8 +151,20 @@ function ClauseBlock({
           onKeyDown={(event) => event.stopPropagation()}
         >
           <p className="font-semibold">{mark.detail.title}</p>
+          <p className="mt-2 text-[12px] font-medium">검토 의견</p>
           <p className="mt-1">{mark.detail.reason}</p>
-          {mark.detail.suggestion ? <p className="mt-2 text-muted">{mark.detail.suggestion}</p> : null}
+          {mark.detail.suggestion ? (
+            <>
+              <p className="mt-2 text-[12px] font-medium">수정 예시</p>
+              <p className="mt-1 text-muted">{mark.detail.suggestion}</p>
+            </>
+          ) : null}
+          {mark.detail.check ? (
+            <>
+              <p className="mt-2 text-[12px] font-medium">확인할 점</p>
+              <p className="mt-1 text-muted">{mark.detail.check}</p>
+            </>
+          ) : null}
           <button
             type="button"
             className="press mt-2 text-xs text-muted underline"
@@ -171,7 +184,7 @@ function ClauseBlock({
 function SignalLegend() {
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
-      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-solid border-[var(--sig-red-line)]" /> 고위험</li>
+      <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-solid border-[var(--sig-red-line)]" /> 위험</li>
       <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-double border-[var(--sig-yellow-line)]" /> 주의</li>
       <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-2 border-solid border-[var(--sig-green-line)]" /> 양호</li>
       <li className="inline-flex items-center gap-1"><span className="inline-block h-3 border-l-4 border-dotted border-[var(--sig-grey-line)]" /> 판단 보류</li>

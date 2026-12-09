@@ -7,6 +7,7 @@ type LetterFinding = {
   quote: string;
   reason: string;
   suggestion: string;
+  check: string;
 };
 
 type LetterChunk = { id: number; number: string; heading: string };
@@ -39,9 +40,14 @@ export function revisionLetter(input: { findings: LetterFinding[]; chunks: Lette
     const chunk = input.chunks.find((entry) => entry.id === item.clause_id);
     lines.push(`${index + 1}. ${clauseTitle(chunk?.number ?? `조항 ${item.clause_id}`, chunk?.heading ?? "")}`);
     lines.push(`현행: ${clipQuote(item.quote)}`);
-    const suggestion = oneLine(item.suggestion);
-    if (suggestion && suggestion !== "No change suggested.") lines.push(`수정안: ${suggestion}`);
-    lines.push(`사유: ${oneLine(maskText(item.reason).text)}`);
+    if (item.color === "red") {
+      const suggestion = oneLine(item.suggestion);
+      if (suggestion) lines.push(`수정 제안(예시): ${suggestion}`);
+      lines.push(`사유: ${oneLine(maskText(item.reason).text)}`);
+    } else {
+      const ask = oneLine(item.check) || oneLine(maskText(item.reason).text);
+      lines.push(`확인 요청: ${ask}`);
+    }
     lines.push("");
   });
   lines.push("검토 후 회신 부탁드립니다.");

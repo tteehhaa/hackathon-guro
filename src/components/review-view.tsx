@@ -8,6 +8,7 @@ import { normalizeText } from "@/lib/review/normalize";
 import { revisionLetter } from "@/lib/revision-letter";
 import { decodeShare, type SharePayload } from "@/lib/share";
 import { PrintReport } from "./print-report";
+import { levelFields } from "@/lib/review/level";
 import { COLOR_LABEL, COLOR_RANK, PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewBody, type Role, type ScreenReport } from "@/lib/types";
 import { Shell, SignalMark } from "./shell";
 import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
@@ -19,14 +20,18 @@ const TONE: Record<Color, string> = {
   review: "border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
 };
 
-const SHORT: Record<Color, string> = { red: "고위험", yellow: "주의", green: "양호", review: "판단 보류" };
+const SHORT: Record<Color, string> = { red: "위험", yellow: "주의", green: "양호", review: "판단 보류" };
 
 function recolor(body: ReviewBody, role: Role): ReviewBody {
   return {
     ...body,
     role,
     summary: body.summaryByRole[role],
-    findings: body.findings.map((finding) => ({ ...finding, color: finding.colors[role] })),
+    findings: body.findings.map((finding) => {
+      const color = finding.colors[role];
+      const fields = levelFields(color, finding.suggestion, finding.check);
+      return { ...finding, color, suggestion: fields.suggestion, check: fields.check };
+    }),
   };
 }
 
@@ -37,7 +42,7 @@ function keyFor(key: string, role: Role) {
 }
 
 function leadLine(summary: ReviewBody["summary"]) {
-  if (summary.red > 0) return `고위험 ${summary.red}건 — 서명 전 확인 필요`;
+  if (summary.red > 0) return `위험 ${summary.red}건 — 서명 전 확인 필요`;
   if (summary.yellow > 0) return `주의 ${summary.yellow}건 — 확인 권장`;
   if (summary.review > 0) return `판단 보류 ${summary.review}건 — 추가 확인 필요`;
   return `양호 ${summary.green}건 — 특별한 문제 없음`;
@@ -67,7 +72,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     const last = readLast();
     if (!current || !last || last.h === current.docHash.slice(0, 8)) return "";
     const delta = current.summary.red - last.summary.red;
-    return `지난번보다 고위험 ${delta > 0 ? "+" : ""}${delta}`;
+    return `지난번보다 위험 ${delta > 0 ? "+" : ""}${delta}`;
   });
   const [sourceText] = useState(() => (typeof window === "undefined" ? "" : normalizeText(readDraftFor(docId)?.text ?? "")));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -256,8 +261,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             {SHORT[color]} {body.summary[color]}
           </FilterChip>
         ))}
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 고위험</button>
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 고위험</button>
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 위험</button>
+        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 위험</button>
       </div>
       {visible.map((finding) => {
         const id = String(finding.clause_id);
@@ -284,10 +289,20 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             </button>
             {open ? (
               <div className="card-expand mt-2 space-y-2 text-sm leading-[22px]">
-                {finding.color === "review" ? <p>원문 근거가 없거나 판단이 어려운 조항입니다.</p> : null}
-                <p>{purpose === "report" ? finding.reason : purpose === "amend" ? null : finding.reason}</p>
-                <p className="text-[12px] font-medium">{purpose === "amend" ? "상대에게 보낼 수정 문구" : purpose === "report" ? "내부 보고용 한 줄" : "서명 전에 확인할 점"}</p>
-                {purpose !== "report" && finding.suggestion && finding.suggestion !== "No change suggested." ? <p>{finding.suggestion}</p> : null}
+                <p className="text-[12px] font-medium">검토 의견</p>
+                <p>{finding.reason}</p>
+                {finding.color === "red" && finding.suggestion ? (
+                  <>
+                    <p className="text-[12px] font-medium">수정 예시</p>
+                    <p>{finding.suggestion}</p>
+                  </>
+                ) : null}
+                {finding.color === "yellow" && finding.check ? (
+                  <>
+                    <p className="text-[12px] font-medium">확인할 점</p>
+                    <p>{finding.check}</p>
+                  </>
+                ) : null}
                 {finding.quote ? <p className="text-[12px] leading-[18px] text-muted">“{finding.quote}”</p> : null}
                 {!finding.quote_span ? <p className="text-[12px]">원문 위치 없음 — 추가 확인 필요</p> : null}
                 {finding.source === "ai" ? <p className="text-[12px]">AI 초안 — 사람 확인 전</p> : null}
@@ -333,7 +348,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
           <button type="button" className="inline-flex" onClick={showHighRisk}>
-            <SignalMark color="red" label={`고위험 ${body.summary.red}`} />
+            <SignalMark color="red" label={`위험 ${body.summary.red}`} />
           </button>
           <SignalMark color="yellow" label={`주의 ${body.summary.yellow}`} />
           <SignalMark color="green" label={`양호 ${body.summary.green}`} />
@@ -486,7 +501,8 @@ function buildMarks(body: ReviewBody, text: string, filter: Color | "all"): Sour
       detail: {
         title: `${COLOR_LABEL[finding.color]} · ${finding.issue}`,
         reason: finding.reason,
-        suggestion: finding.suggestion && finding.suggestion !== "No change suggested." ? finding.suggestion : "",
+        suggestion: finding.color === "red" ? finding.suggestion : "",
+        check: finding.color === "yellow" ? finding.check : "",
       },
     });
   }
@@ -503,7 +519,7 @@ function ShareView({ payload }: { payload: SharePayload }) {
       <p className="text-xs text-muted">NDA Brief · 공유된 결과 요약 · 원문은 공유되지 않아요 · 받는 사람은 원문을 볼 수 없어요</p>
       <h1 className="mt-2 text-[24px] font-semibold leading-8">{leadLine(payload.summary)}</h1>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">
-        <SignalMark color="red" label={`고위험 ${payload.summary.red}`} />
+        <SignalMark color="red" label={`위험 ${payload.summary.red}`} />
         <SignalMark color="yellow" label={`주의 ${payload.summary.yellow}`} />
         <SignalMark color="green" label={`양호 ${payload.summary.green}`} />
         <SignalMark color="review" label={`판단 보류 ${payload.summary.review}`} />

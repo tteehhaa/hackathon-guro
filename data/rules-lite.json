@@ -13,7 +13,8 @@
         "receiving": "종료 시점이 없어 의무가 계속됩니다.",
         "mutual": "종료 시점이 없습니다. 기간 한정이 필요합니다."
       },
-      "suggestion": "The obligations shall continue for five (5) years from the date of disclosure and then end."
+      "suggestion": "The obligations shall continue for five (5) years from the date of disclosure and then end.",
+      "check": "종료 시점의 햇수를 확인합니다."
     },
     {
       "id": "R4",
@@ -26,7 +27,8 @@
         "receiving": "잔존 지식의 사용을 허용합니다.",
         "mutual": "잔존 지식 조항이 있습니다."
       },
-      "suggestion": "Residual use shall not include trade secrets, and shall not extend to documents, files, or copies."
+      "suggestion": "Residual use shall not include trade secrets, and shall not extend to documents, files, or copies.",
+      "check": "잔존 지식에서 제외할 정보를 확인합니다."
     },
     {
       "id": "R6",
@@ -39,7 +41,8 @@
         "receiving": "비밀유지와 별도로 채용을 제한합니다.",
         "mutual": "채용 제한은 비밀유지 밖 의무입니다."
       },
-      "suggestion": "Delete the non-solicitation clause, or limit it to active solicitation for a short period."
+      "suggestion": "Delete the non-solicitation clause, or limit it to active solicitation for a short period.",
+      "check": "채용 제한의 기간과 범위를 확인합니다."
     },
     {
       "id": "R5",
@@ -52,7 +55,8 @@
         "receiving": "한도 없는 손해 보상 의무가 있습니다.",
         "mutual": "손해 보상 문구의 한도를 확인합니다."
       },
-      "suggestion": "Each party's liability for breach shall be limited to direct damages."
+      "suggestion": "Each party's liability for breach shall be limited to direct damages.",
+      "check": "손해 보상의 한도를 확인합니다."
     },
     {
       "id": "R-onesided",
@@ -65,7 +69,8 @@
         "receiving": "금지명령 권리가 한쪽에만 있습니다.",
         "mutual": "구제 수단이 한쪽에 치우칩니다."
       },
-      "suggestion": "Either party may seek injunctive relief, subject to the rules of the court."
+      "suggestion": "Either party may seek injunctive relief, subject to the rules of the court.",
+      "check": "구제 수단이 양쪽 같은지 확인합니다."
     },
     {
       "id": "R-no-return",
@@ -78,7 +83,8 @@
         "receiving": "자료 보관을 허용합니다.",
         "mutual": "반환·삭제 의무가 없습니다."
       },
-      "suggestion": "On written request, the recipient shall return or destroy Confidential Information, except one copy required by law."
+      "suggestion": "On written request, the recipient shall return or destroy Confidential Information, except one copy required by law.",
+      "check": "반환·삭제 여부를 확인합니다."
     },
     {
       "id": "R2",
@@ -91,7 +97,8 @@
         "receiving": "비밀정보 범위가 넓습니다.",
         "mutual": "비밀정보 범위가 넓습니다."
       },
-      "suggestion": "Confidential Information means non-public information that is marked confidential or confirmed in writing within thirty (30) days after oral disclosure."
+      "suggestion": "Confidential Information means non-public information that is marked confidential or confirmed in writing within thirty (30) days after oral disclosure.",
+      "check": "비밀정보 표시 요건을 확인합니다."
     },
     {
       "id": "R-strict",
@@ -104,7 +111,8 @@
         "receiving": "주의 의무와 무관하게 책임을 묻습니다.",
         "mutual": "무과실 책임 문구가 있습니다."
       },
-      "suggestion": "The recipient shall protect Confidential Information with reasonable care and is not liable for loss caused without fault."
+      "suggestion": "",
+      "check": "주의 의무의 기준을 확인합니다."
     },
     {
       "id": "R7",
@@ -118,7 +126,8 @@
         "receiving": "한쪽 법원의 전속 관할입니다.",
         "mutual": "전속 관할이 한쪽에 있습니다."
       },
-      "suggestion": "This Agreement is governed by the laws of Singapore, and the courts of Singapore have non-exclusive jurisdiction."
+      "suggestion": "",
+      "check": "소송 장소가 맞는지 확인합니다."
     },
     {
       "id": "R-compelled",
@@ -132,7 +141,8 @@
         "receiving": "법령상 공개를 허용합니다.",
         "mutual": "강제 공개 전 통지 여부를 확인합니다."
       },
-      "suggestion": "A party may disclose Confidential Information if required by law, after giving prompt notice where legally permitted."
+      "suggestion": "",
+      "check": "강제 공개 전 통지 여부를 확인합니다."
     },
     {
       "id": "R-archive",
@@ -145,7 +155,8 @@
         "receiving": "보관 사본 예외가 있습니다.",
         "mutual": "보관 사본 예외가 있습니다."
       },
-      "suggestion": "On request, each party shall return or destroy the other party's Confidential Information and may keep one copy only if required by law."
+      "suggestion": "",
+      "check": "보관 사본의 범위를 확인합니다."
     },
     {
       "id": "G-purpose",
@@ -158,7 +169,8 @@
         "receiving": "사용 목적을 한정합니다.",
         "mutual": "사용 목적을 한정합니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-exclusions",
@@ -171,7 +183,8 @@
         "receiving": "표준 예외가 있습니다.",
         "mutual": "표준 예외가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-return",
@@ -184,7 +197,8 @@
         "receiving": "반환 또는 파기 의무가 있습니다.",
         "mutual": "반환 또는 파기 의무가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-term",
@@ -197,7 +211,8 @@
         "receiving": "비밀유지 기간이 정해져 있습니다.",
         "mutual": "비밀유지 기간이 정해져 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-definition",
@@ -210,7 +225,8 @@
         "receiving": "비밀정보 정의가 있습니다.",
         "mutual": "비밀정보 정의가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-duty",
@@ -223,7 +239,8 @@
         "receiving": "비밀유지 의무가 있습니다.",
         "mutual": "비밀유지 의무가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-license",
@@ -236,7 +253,8 @@
         "receiving": "권리 비부여 문구가 있습니다.",
         "mutual": "권리 비부여 문구가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-law",
@@ -249,7 +267,8 @@
         "receiving": "준거법 문구가 있습니다.",
         "mutual": "준거법 문구가 있습니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "G-misc",
@@ -262,7 +281,8 @@
         "receiving": "절차 조항입니다.",
         "mutual": "절차 조항입니다."
       },
-      "suggestion": "No change suggested."
+      "suggestion": "",
+      "check": ""
     },
     {
       "id": "R0",
@@ -275,7 +295,8 @@
         "receiving": "패턴에 없는 조항입니다. 직접 확인합니다.",
         "mutual": "패턴에 없는 조항입니다. 직접 확인합니다."
       },
-      "suggestion": "Review this clause with a person before signing."
+      "suggestion": "",
+      "check": ""
     }
   ]
 }

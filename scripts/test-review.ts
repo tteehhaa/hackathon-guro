@@ -97,11 +97,31 @@ export function runFatalTests() {
   const letter = revisionLetter({ findings: once.findings, chunks: once.chunks });
   assert(letter?.startsWith("보내주신 비밀유지계약서 검토 후 아래 조항의 수정을 요청드립니다."), "수정 요청서 시작");
   assert(letter?.trimEnd().endsWith("검토 후 회신 부탁드립니다."), "수정 요청서 끝");
-  assert(Boolean(letter?.includes("현행:") && letter.includes("수정안:") && letter.includes("사유:") && letter.includes("제")), "수정 요청서 항목");
-  assert(!letter?.includes("법률 자문") && !letter?.includes("AI") && !letter?.includes("Ltd"), "수정 요청서에 면책·회사명 없음");
+  assert(Boolean(letter?.includes("현행:") && letter.includes("수정 제안(예시):") && letter.includes("사유:") && letter.includes("확인 요청:") && letter.includes("제")), "수정 요청서 항목");
+  assert(!letter?.includes("수정안:") && !letter?.includes("법률 자문") && !letter?.includes("AI") && !letter?.includes("Ltd") && !letter?.includes("고위험"), "수정 요청서에 면책·회사명·고위험 없음");
+  for (const finding of once.findings) {
+    if (finding.color !== "red") assert(finding.suggestion === "", "양호·주의·보류에는 수정 예시 없음");
+    if (finding.color !== "yellow") assert(finding.check === "", "주의가 아니면 확인할 점 없음");
+  }
+  const disclosing = findingsFromRules(toxic, "disclosing", "rules");
+  for (const finding of disclosing.findings) {
+    if (finding.color !== "red") assert(finding.suggestion === "", "다른 방향의 양호에도 수정 예시 없음");
+    if (finding.color === "green" || finding.color === "review") assert(finding.check === "", "양호·보류에는 확인할 점 없음");
+  }
   const reds = once.findings.filter((finding) => finding.color === "red").length;
   const yellows = once.findings.filter((finding) => finding.color === "yellow").length;
-  assert((letter?.match(/^\d+\. /gm) ?? []).length === reds + yellows, "고위험 다음 주의만 포함");
+  assert((letter?.match(/^\d+\. /gm) ?? []).length === reds + yellows, "위험 다음 주의만 포함");
+  for (const file of [
+    "src/components/review-view.tsx",
+    "src/components/print-report.tsx",
+    "src/components/source-pane.tsx",
+    "src/components/screen-view.tsx",
+    "src/lib/share.ts",
+    "src/lib/revision-letter.ts",
+    "data/loading-tips.json",
+  ]) {
+    assert(!readFileSync(new URL(`../${file}`, import.meta.url), "utf8").includes("고위험"), `${file}에 고위험 없음`);
+  }
   assert(revisionLetter({ findings: once.findings.map((finding) => ({ ...finding, color: "green" })), chunks: once.chunks }) === null, "수정 요청 사항 없음");
   for (const finding of once.findings) assert(finding.reason.length <= 40 && !finding.reason.includes("!"), "사유는 한 줄 40자");
 

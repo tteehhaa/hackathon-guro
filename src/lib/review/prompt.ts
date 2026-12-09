@@ -17,7 +17,7 @@ export function userPrompt(role: Role, chunks: Chunk[]): string {
   const body = chunks
     .map((chunk) => `<clause id="${chunk.id}" number="${chunk.number}">\n${chunk.text}\n</clause>`)
     .join("\n");
-  return `<our_role>${role}</our_role>\n<document>\n${body}\n</document>\n각 clause id마다 finding 하나씩. quote는 해당 clause에서 40자 이내로 그대로 복사. reason은 한국어 한 문장 40자 이내. suggestion은 한 문장.`;
+  return `<our_role>${role}</our_role>\n<document>\n${body}\n</document>\n각 clause id마다 finding 하나씩. quote는 해당 clause에서 40자 이내로 그대로 복사. reason은 검토 의견, 한국어 한 문장 40자 이내. suggestion은 red일 때만 수정 예시 한 문장, 그 외 빈 문자열. check는 yellow일 때만 확인할 점 한 문장, 그 외 빈 문자열. green과 review에는 suggestion과 check를 넣지 않는다.`;
 }
 
 export const FINDING_SCHEMA = {
@@ -42,6 +42,7 @@ export const FINDING_SCHEMA = {
           },
           reason: { type: "string" },
           suggestion: { type: "string" },
+          check: { type: "string" },
           quote: { type: "string" },
           confidence: { type: "string", enum: ["high", "medium", "low"] },
         },

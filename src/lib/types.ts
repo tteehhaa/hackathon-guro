@@ -89,6 +89,7 @@ export type Finding = {
   color: Color;
   reason: string;
   suggestion: string;
+  check: string;
   quote: string;
   quote_span: { start: number; end: number } | null;
   confidence: "high" | "medium" | "low";

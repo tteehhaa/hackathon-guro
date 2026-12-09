@@ -1,6 +1,6 @@
 import { PURPOSE_LABEL, ROLE_LABEL, type Color, type Finding, type Purpose, type ReviewChunk, type Role, type Summary } from "@/lib/types";
 
-const SHORT: Record<Color, string> = { red: "고위험", yellow: "주의", green: "양호", review: "판단 보류" };
+const SHORT: Record<Color, string> = { red: "위험", yellow: "주의", green: "양호", review: "판단 보류" };
 
 export function PrintReport({
   text,
@@ -33,7 +33,7 @@ export function PrintReport({
           {dated} · {ROLE_LABEL[role]} · {PURPOSE_LABEL[purpose]}
         </p>
         <p>
-          고위험 {summary.red} · 주의 {summary.yellow} · 양호 {summary.green} · 판단 보류 {summary.review}
+          위험 {summary.red} · 주의 {summary.yellow} · 양호 {summary.green} · 판단 보류 {summary.review}
         </p>
       </header>
       {blocks.map((block) => {
@@ -58,8 +58,9 @@ export function PrintReport({
             </p>
             {flagged && finding ? (
               <>
-                <p className="print-note">왜 문제인지: {finding.reason}</p>
-                {finding.suggestion && finding.suggestion !== "No change suggested." ? <p className="print-note">수정안: {finding.suggestion}</p> : null}
+                <p className="print-note">검토 의견: {finding.reason}</p>
+                {tone === "red" && finding.suggestion ? <p className="print-note">수정 예시: {finding.suggestion}</p> : null}
+                {tone === "yellow" && finding.check ? <p className="print-note">확인할 점: {finding.check}</p> : null}
               </>
             ) : null}
           </section>

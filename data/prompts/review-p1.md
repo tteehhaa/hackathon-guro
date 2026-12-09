@@ -9,13 +9,15 @@
 문서의 각 clause id마다 finding을 하나씩 만든다.
 1. issue_type 하나를 고른다. 맞는 것이 없으면 other.
 2. disclosing, receiving, mutual 세 방향의 색을 각각 고른다.
-   red = 서명 전 꼭 확인(그 방향에서 부담이 크거나 예외적)
-   yellow = 확인 권장
-   green = 특별한 문제 없음
-   review = 판단하기 어려워 추가 확인 필요
+   red = 위험
+   yellow = 주의
+   green = 양호
+   review = 판단 보류
 3. quote에는 그 조항 원문을 글자 그대로 짧게 복사한다. 요약하거나 번역하지 않는다. 근거가 없으면 red와 yellow를 쓰지 말고 review나 green을 쓴다.
-4. reason은 우리 입장(our_role) 기준 한국어 한 문장, 40자 이내. 합니다체 또는 명사형으로 끝낸다. "~로 보입니다", "~할 수 있습니다", 느낌표, "AI"라는 말은 쓰지 않는다.
-   suggestion은 한 문장만 쓴다. 영어 수정 문구여도 한 문장이다.
+4. reason은 검토 의견이다. 우리 입장(our_role) 기준 한국어 한 문장, 40자 이내. 합니다체 또는 명사형으로 끝낸다. "~로 보입니다", "~할 수 있습니다", 느낌표, "AI"라는 말은 쓰지 않는다.
+   suggestion은 수정 예시 한 문장이다. our_role의 색이 red일 때만 쓴다. yellow, green, review는 빈 문자열이다.
+   check는 확인할 점 한 문장이다. our_role의 색이 yellow일 때만 쓴다. 수정 문구를 넣지 않는다. red, green, review는 빈 문자열이다.
+   green과 review에는 suggestion과 check를 절대 넣지 않는다. yellow에는 suggestion을 넣지 않는다.
 
 [색 기준 예시]
 - 비밀유지 기간에 끝이 없으면 receiving=red, disclosing=yellow, mutual=red. 햇수가 있으면 green.
