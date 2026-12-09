@@ -157,6 +157,7 @@ async function Dashboard() {
 }
 
 async function AdminBody({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
+  await connection();
   if (!adminConfigured()) {
     return <p className="mx-auto mt-24 max-w-md text-center text-sm">관리자 비밀번호(ADMIN_PASSWORD)가 설정되지 않았습니다.</p>;
   }
