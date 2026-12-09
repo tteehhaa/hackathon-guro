@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { readDraftFor, readPrefs, resetUploadState, saveCurrent, savePrefs, saveScreen, type Draft } from "@/lib/client-store";
+import { readDraftFor, readPrefs, readResult, resetUploadState, saveCurrent, savePrefs, saveResult, saveScreen, type Draft } from "@/lib/client-store";
+import { resultCacheKey } from "@/lib/review/cache-key";
 import { notNdaPanel } from "@/lib/screen/panel";
 import { normalizeText } from "@/lib/review/normalize";
 import { chunkDocument } from "@/lib/review/chunk";
@@ -97,7 +98,15 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
     setBusy(true);
     setError("");
     savePrefs({ role, purpose });
+    const cacheKey = resultCacheKey(draft.text, role, purpose, confidentialityOnly);
     try {
+      const cached = readResult(cacheKey);
+      if (cached) {
+        saveCurrent(cached);
+        const doc = sessionStorage.getItem("nda-signal:active") ?? "";
+        router.push(doc ? `/review?doc=${doc}` : "/review");
+        return;
+      }
       const response = await fetch("/api/review", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -117,6 +126,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
         return;
       }
       saveCurrent(body);
+      saveResult(cacheKey, body);
       const doc = sessionStorage.getItem("nda-signal:active") ?? "";
       router.push(doc ? `/review?doc=${doc}` : "/review");
     } catch {

@@ -3,7 +3,7 @@ import { maskText } from "../privacy/mask";
 import { chunkDocument, type Chunk } from "./chunk";
 import { docHash, reviewKey } from "./fingerprint";
 import { normalizeText } from "./normalize";
-import { errorCodeFor, generateReview, type LlmFailure } from "./llm";
+import { generateReview } from "./llm";
 import { REVIEW_DEADLINE_MS, groupCountFor, splitGroups } from "./budget";
 import { findingsFromRules, summarize } from "./rules-lite";
 import { confidentialityChunks } from "../screen";
@@ -71,7 +71,7 @@ function pack(
     role,
     purpose,
     confidentialityOnly,
-    chunks: chunks.map((chunk) => ({ id: chunk.id, number: chunk.number, heading: chunk.heading, start: chunk.start, end: chunk.end })),
+    chunks: [...chunks].sort((a, b) => a.id - b.id).map((chunk) => ({ id: chunk.id, stableId: chunk.stableId, number: chunk.number, heading: chunk.heading, start: chunk.start, end: chunk.end })),
     findings: sorted.map((finding) => ({ ...finding, color: finding.colors[role] })),
     summary: summarize(sorted, role),
     summaryByRole: {
@@ -145,11 +145,17 @@ async function liveReview(
   const started = Date.now();
   const remaining = () => REVIEW_DEADLINE_MS - (Date.now() - started);
   const chunks = selectChunks(text, confidentialityOnly);
-  const { map, sent } = maskedChunks(chunks);
-  const notices = [...findingsFromRules(text, role, "rules", confidentialityOnly).notices];
+  const ruled = findingsFromRules(text, role, "rules", confidentialityOnly);
+  const ruledById = new Map(ruled.findings.map((finding) => [finding.clause_id, finding]));
+  const open = chunks.filter((chunk) => ruledById.get(chunk.id)?.issue_type === "other");
+  const notices = [...ruled.notices];
+  if (open.length === 0) {
+    return rulesBody(text, role, purpose, "rules", "live", "규칙 판정", llmConfig().model, confidentialityOnly);
+  }
+  const { map, sent } = maskedChunks(open);
   const accept = (textOut: string) => {
     try {
-      return validateAiFindings(parseModelJson(textOut), chunks, map, role);
+      return validateAiFindings(parseModelJson(textOut), open, map, role);
     } catch {
       return null;
     }
@@ -171,37 +177,31 @@ async function liveReview(
     });
   }
   const merged: Finding[] = [];
-  let failure: LlmFailure | null = null;
   for (const result of results) {
-    if (!result.ok) {
-      failure = failure ?? result;
-      continue;
-    }
+    if (!result.ok) continue;
     const validated = accept(result.text);
-    if (!validated) {
-      failure = failure ?? { ok: false, status: 200, kind: "parse" };
-      continue;
-    }
+    if (!validated) continue;
     merged.push(...validated.findings);
   }
-  if (merged.length === 0) {
-    return fallbackBody(text, role, purpose, confidentialityOnly, failure ? errorCodeFor(failure) : "empty");
-  }
-  const have = new Set(merged.map((finding) => finding.clause_id));
-  const rules = findingsFromRules(text, role, "rules", confidentialityOnly).findings.filter((finding) => !have.has(finding.clause_id));
-  const mixed = rules.length > 0;
+  const modelById = new Map(merged.map((finding) => [finding.clause_id, finding]));
+  const findings = chunks.map((chunk) => {
+    const rule = ruledById.get(chunk.id);
+    if (rule && rule.issue_type !== "other") return rule;
+    return modelById.get(chunk.id) ?? rule;
+  }).filter((finding): finding is Finding => Boolean(finding));
+  const usedModel = findings.some((finding) => finding.source === "ai");
   return pack(
     text,
     role,
     purpose,
     chunks,
-    [...merged, ...rules],
-    mixed ? "mixed" : "live",
-    mixed ? "일부 규칙 판정" : "AI 초안 — 사람 확인 전",
+    findings,
+    usedModel ? "mixed" : "live",
+    usedModel ? "일부 규칙 판정" : "규칙 판정",
     llmConfig().model,
-    mixed ? [...notices, "일부 조항은 규칙 판정으로 대체되었습니다"] : notices,
+    usedModel ? [...notices, "규칙 밖 조항만 초안입니다."] : notices,
     confidentialityOnly,
-    failure ? errorCodeFor(failure) : null,
+    null,
   );
 }
 

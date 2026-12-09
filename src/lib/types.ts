@@ -98,6 +98,7 @@ export type Finding = {
 
 export type ReviewChunk = {
   id: number;
+  stableId: string;
   number: string;
   heading: string;
   start: number;

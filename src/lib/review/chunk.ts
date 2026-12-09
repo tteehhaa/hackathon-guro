@@ -1,5 +1,8 @@
+import { sha256Hex } from "../sha256";
+
 export type Chunk = {
   id: number;
+  stableId: string;
   number: string;
   heading: string;
   text: string;
@@ -52,9 +55,9 @@ function chunkPlain(text: string): Chunk[] {
   pushPlain(text, last, text.length, parts);
   if (parts.length === 0) {
     const body = text.trim();
-    return [{ id: 1, number: "문단 1", heading: "본문", text: body, body, start: 0, end: text.length }];
+    return stamp([{ id: 1, number: "문단 1", heading: "본문", text: body, body, start: 0, end: text.length }]);
   }
-  return parts.map((part, index) => ({
+  return stamp(parts.map((part, index) => ({
     id: index + 1,
     number: `문단 ${index + 1}`,
     heading: part.text.split("\n")[0]?.trim().slice(0, 40) || "본문",
@@ -62,13 +65,13 @@ function chunkPlain(text: string): Chunk[] {
     body: part.text,
     start: part.start,
     end: part.end,
-  }));
+  })));
 }
 
 export function chunkDocument(text: string): Chunk[] {
   const matches = [...text.matchAll(SPLIT)];
   if (matches.length === 0) return chunkPlain(text);
-  const chunks: Chunk[] = [];
+  const chunks: Omit<Chunk, "stableId">[] = [];
   for (let i = 0; i < matches.length; i++) {
     const match = matches[i];
     if (!match) continue;
@@ -90,5 +93,12 @@ export function chunkDocument(text: string): Chunk[] {
       end: next,
     });
   }
-  return chunks;
+  return stamp(chunks);
+}
+
+function stamp(chunks: Omit<Chunk, "stableId">[]): Chunk[] {
+  return chunks.map((chunk, index) => {
+    const id = index + 1;
+    return { ...chunk, id, stableId: `${id}:${sha256Hex(chunk.text).slice(0, 12)}` };
+  });
 }

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readScreenFor, saveCurrent, saveLast, undoClause } from "@/lib/client-store";
+import { clearRecords, confirmClause, confirmMap, readCached, readCurrentFor, readDraft, readDraftFor, readLast, readResult, readScreenFor, saveCurrent, saveLast, saveResult, undoClause } from "@/lib/client-store";
+import { resultCacheKey } from "@/lib/review/cache-key";
 import { CLIENT_REVIEW_TIMEOUT_MS } from "@/lib/review/budget";
 import { normalizeText } from "@/lib/review/normalize";
 import { revisionLetter } from "@/lib/revision-letter";
@@ -173,12 +174,20 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [step, stepRed]);
 
-  async function changeRole(role: Role) {
+  async function loadReview(role: Role, bypass: boolean) {
     if (!body || busy) return;
     const draft = readDraftFor(docId) ?? readDraft();
+    if (draft?.text && !bypass) {
+      const hit = readResult(resultCacheKey(draft.text, role, purpose, body.confidentialityOnly));
+      if (hit) {
+        setBody(hit);
+        saveCurrent(hit);
+        return;
+      }
+    }
     setBody(recolor(body, role));
     const cached = readCached(keyFor(body.reviewKey, role));
-    if (cached) {
+    if (!bypass && cached && cached.purpose === purpose) {
       setBody(cached);
       saveCurrent(cached);
       return;
@@ -209,6 +218,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       if (next.role !== role) return;
       setBody(next);
       saveCurrent(next);
+      if (draft?.text) saveResult(resultCacheKey(draft.text, role, purpose, next.confidentialityOnly), next);
       setConfirmed(confirmMap(next.docHash));
     } catch {
       setMessage("설명을 다시 가져오지 못했습니다.");
@@ -356,7 +366,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         </p>
         <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-sm">
           {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
-            <button key={value} type="button" disabled={busy} onClick={() => void changeRole(value)} className={`rounded-[6px] border px-2 py-1 ${body.role === value ? "border-accent bg-surface font-semibold" : "border-line"}`}>
+            <button key={value} type="button" disabled={busy} onClick={() => void loadReview(value, false)} className={`rounded-[6px] border px-2 py-1 ${body.role === value ? "border-accent bg-surface font-semibold" : "border-line"}`}>
               {ROLE_LABEL[value]}
             </button>
           ))}
@@ -418,6 +428,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         >
           {letter ? "수정 요청서 복사" : "수정 요청 사항 없음"}
         </button>
+        <button type="button" disabled={busy} onClick={() => void loadReview(body.role, true)} className="rounded-[6px] border border-line bg-surface px-3 py-2">다시 검토</button>
         <button type="button" onClick={() => window.print()} className="rounded-[6px] border border-line bg-surface px-3 py-2">인쇄</button>
         <button type="button" disabled className="text-xs text-muted">변호사 검토 연결 · 준비 중 (v2)</button>
         <button
@@ -435,7 +446,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       </div>
       {message ? <p className="mt-2 text-sm">{message}</p> : null}
       {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
-      <p className="mt-4 text-[11px] text-muted">검토 키 {body.reviewKey} · {body.promptVersion} · {body.model} · {body.rulesVersion}</p>
+      <p className="mt-4 text-[11px] text-muted">규칙 {body.rulesVersion} · 프롬프트 {body.promptVersion}</p>
       </div>
       {letterOpen && letter ? (
         <div className="no-print fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-label="수정 요청서">
@@ -450,7 +461,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
         </div>
       ) : null}
       {toast ? <p className="no-print fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-[8px] bg-accent px-3 py-2 text-sm text-white">복사했습니다</p> : null}
-      <PrintReport text={sourceText} chunks={body.chunks} findings={findings} role={body.role} purpose={purpose} summary={body.summary} />
+      <PrintReport text={sourceText} chunks={body.chunks} findings={findings} role={body.role} purpose={purpose} summary={body.summary} rulesVersion={body.rulesVersion} promptVersion={body.promptVersion} />
     </Shell>
   );
 }

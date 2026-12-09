@@ -118,6 +118,19 @@ export function readCached(reviewKey: string): ReviewBody | null {
   return cache[reviewKey] ?? null;
 }
 
+const RESULT = "nda-signal:result";
+
+export function readResult(key: string): ReviewBody | null {
+  if (typeof window === "undefined") return null;
+  return readJson<ReviewBody>(localStorage, `${RESULT}:${key}`) ?? readJson<ReviewBody>(sessionStorage, `${RESULT}:${key}`);
+}
+
+export function saveResult(key: string, body: ReviewBody) {
+  const json = JSON.stringify(body);
+  localStorage.setItem(`${RESULT}:${key}`, json);
+  sessionStorage.setItem(`${RESULT}:${key}`, json);
+}
+
 export function readPrefs(): Prefs {
   if (typeof window === "undefined") return {};
   return readJson<Prefs>(localStorage, PREFS) ?? {};

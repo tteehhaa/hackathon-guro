@@ -78,6 +78,10 @@ function reviewBody(role: Role, chunks: Chunk[]) {
     systemInstruction: { parts: [{ text: systemPrompt() }] },
     contents: [{ role: "user", parts: [{ text: userPrompt(role, chunks) }] }],
     generationConfig: {
+      temperature: 0,
+      topP: 1,
+      topK: 1,
+      candidateCount: 1,
       maxOutputTokens: 3072,
       seed: 7,
       thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },

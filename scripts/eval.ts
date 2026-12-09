@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import expected from "../data/samples/expected.json" with { type: "json" };
 import { screenDocument } from "../src/lib/screen/index";
 import { notNdaPanel } from "../src/lib/screen/panel";
+import { chunkDocument } from "../src/lib/review/chunk";
+import { normalizeText } from "../src/lib/review/normalize";
+import { resultCacheKey } from "../src/lib/review/cache-key";
+import { revisionLetter } from "../src/lib/revision-letter";
+import { maskText } from "../src/lib/privacy/mask";
 import { findingsFromRules, summarize } from "../src/lib/review/rules-lite";
 import { runFatalTests } from "./test-review";
 import type { Color, Role } from "../src/lib/types";
@@ -153,6 +158,54 @@ check(
   toxicPlainReport.isNda.verdict === "nda" && toxicPlainReport.clauseCount > 1 && !toxicPlainReport.contractTypeGuess.label?.includes("구조"),
   `verdict=${toxicPlainReport.isNda.verdict} clauses=${toxicPlainReport.clauseCount}`,
 );
+
+function reviewSignature(text: string) {
+  const ruled = findingsFromRules(text, "receiving", "rules");
+  const letter = revisionLetter({ findings: ruled.findings, chunks: ruled.chunks });
+  return JSON.stringify({
+    ids: ruled.chunks.map((chunk) => chunk.stableId),
+    levels: ruled.findings.map((finding) => [finding.clause_id, finding.color, finding.colors, finding.issue_type]),
+    summary: summarize(ruled.findings, "receiving"),
+    letter,
+  });
+}
+
+const pasted = [
+  ["nda-fair.md", readFileSync(new URL("../data/samples/nda-fair.md", import.meta.url), "utf8")],
+  ["nda-toxic.md", readFileSync(new URL("../data/samples/nda-toxic.md", import.meta.url), "utf8")],
+  ["not-nda-sales.md", readFileSync(new URL("../data/samples/not-nda-sales.md", import.meta.url), "utf8")],
+  ["msa-with-confidentiality.md", readFileSync(new URL("../data/samples/msa-with-confidentiality.md", import.meta.url), "utf8")],
+  ["pasted-service", msaPlain],
+  ["pasted-toxic", toxicPlain],
+] as const;
+let determinismOk = true;
+let compared = 0;
+for (const [, text] of pasted) {
+  const base = reviewSignature(text);
+  const variants = [
+    text,
+    `\uFEFF${text.replace(/\n/g, "\r\n")}`,
+    text.replace(/\n\n/g, "\n\n\n\n"),
+    text.replace(/ /g, "  "),
+    text.normalize("NFD"),
+  ];
+  for (const variant of variants) {
+    for (let run = 0; run < 5; run += 1) {
+      compared += 1;
+      if (reviewSignature(variant) !== base) determinismOk = false;
+    }
+  }
+  if (resultCacheKey(text, "receiving", "sign") !== resultCacheKey(`\uFEFF${text.replace(/\n/g, "\r\n")}`, "receiving", "sign")) determinismOk = false;
+  if (chunkDocument(normalizeText(text))[0]?.stableId !== chunkDocument(normalizeText(`\uFEFF${text}`))[0]?.stableId) determinismOk = false;
+}
+const company = "Harbor Lane Foods Co. called Harbor Lane Foods Co.";
+const maskedCompany = maskText(company).text.match(/\[당사자[0-9a-f]{8}\]/g) ?? [];
+check(
+  "rules determinism x5",
+  determinismOk && maskedCompany.length === 2 && maskedCompany[0] === maskedCompany[1] && maskText("Harbor Lane Foods Co.").text.includes(maskedCompany[0] ?? "missing"),
+  `${compared} comparisons, identical=${determinismOk}, mask=${maskedCompany[0] ?? "none"}`,
+);
+console.log(process.env.REVIEW_LLM_API_KEY ? "live gemini: key present, separate 3x run required" : "live gemini: no REVIEW_LLM_API_KEY, 0 live calls, clause-level diffs not measured");
 
 try {
   runFatalTests();
