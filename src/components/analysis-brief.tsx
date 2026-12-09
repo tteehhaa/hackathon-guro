@@ -16,6 +16,17 @@ const REASON: Record<DeferralReason, string> = {
   LEGAL_EXPERT_REQUIRED: "법률전문가 확인 필요",
   NO_RULE_MATCHED: "분류 규칙 없음",
 };
+const BADGE: Record<string, string> = {
+  P0: "bg-[var(--sig-red)] text-white",
+  P1: "bg-[var(--sig-red-soft)] text-[var(--sig-red)] border border-[var(--sig-red-line)]",
+  P2: "bg-[var(--sig-yellow-soft)] text-[var(--sig-yellow)] border border-[var(--sig-yellow-line)]",
+  P3: "bg-[var(--sig-green-soft)] text-[var(--sig-green)] border border-[var(--sig-green-line)]",
+};
+
+export function PriorityBadge({ p }: { p: string }) {
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${BADGE[p] ?? ""}`}>{PRIORITY[p]}</span>;
+}
+
 const PRIORITY: Record<string, string> = { P0: "P0 서명 전 해결", P1: "P1 적극 수정 요구", P2: "P2 협상 가능", P3: "P3 수용 가능" };
 const CROSS: Record<string, string> = {
   CONFLICT: "조항 충돌",
@@ -31,7 +42,7 @@ const CROSS: Record<string, string> = {
 
 function Section({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
   return (
-    <details open={open} className="mt-3 rounded-[10px] border border-line bg-surface p-3">
+    <details open={open} className="mt-3 rounded-[14px] border border-line bg-surface p-4 shadow-sm">
       <summary className="cursor-pointer text-sm font-semibold">{title}</summary>
       <div className="mt-2 space-y-2 text-sm leading-6">{children}</div>
     </details>
@@ -47,15 +58,15 @@ export function RevisionTabs({ c }: { c: ClauseAnalysis }) {
   const t = c.recommendations[tab];
   if (!tiers.length || !t) return null;
   return (
-    <div className="rounded-[8px] border border-line bg-surface p-2">
+    <div className="rounded-[12px] border border-line bg-surface p-3 shadow-sm">
       <div className="flex flex-wrap gap-1" role="tablist" aria-label="수정안">
         {tiers.map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-[6px] px-2 py-1 text-xs ${tab === key ? "bg-accent text-white" : "border border-line"}`}>
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-full px-3 py-1 text-xs ${tab === key ? "bg-accent font-semibold text-white" : "border border-line"}`}>
             {TIER_LABEL[key]}
           </button>
         ))}
       </div>
-      <p className="mt-2 font-mono text-xs leading-5">{t.text_en}</p>
+      <p className="mt-2 rounded-[8px] bg-[var(--bg)] p-2 font-mono text-xs leading-5">{t.text_en}</p>
       <p className="mt-1 text-xs text-muted">{t.change_from_original} 보호: {t.protects}</p>
       <p className="mt-1 text-xs"><span className="font-medium">{BURDEN[t.negotiation_burden]}</span> · 최종 법률 문안 아님</p>
     </div>
@@ -67,8 +78,8 @@ export function ClauseDetail({ c }: { c: ClauseAnalysis }) {
   return (
     <div className="space-y-1.5">
       <p className="text-[12px]">
-        {c.negotiation_priority ? <span className="font-semibold">{PRIORITY[c.negotiation_priority]}</span> : null}
-        {c.negotiation_priority ? " · " : ""}{STATUS[c.review_status]}
+        {c.negotiation_priority ? <PriorityBadge p={c.negotiation_priority} /> : null}
+        {c.negotiation_priority ? " " : ""}{STATUS[c.review_status]}
         {c.deferral_reasons.length ? ` (${c.deferral_reasons.map((r) => REASON[r]).join(", ")})` : ""}
       </p>
       <p className="text-[12px] text-muted">
@@ -113,7 +124,7 @@ export function AnalysisBrief({ analysis: a, onPick }: { analysis: AnalysisV2; o
         {a.negotiation_plan.length === 0 ? <p>협상이 필요한 항목이 없습니다.</p> : null}
         {a.negotiation_plan.map((n, i) => (
           <p key={`${n.priority}${i}`}>
-            <span className="font-semibold">{PRIORITY[n.priority]}</span> · {n.clause_id ? short(n.clause_id) : "계약 전체"}: {n.strategy} <span className="text-muted">(추정: {n.acceptance_note.text})</span>
+            <PriorityBadge p={n.priority} /> {n.clause_id ? short(n.clause_id) : "계약 전체"}: {n.strategy} <span className="text-muted">(추정: {n.acceptance_note.text})</span>
           </p>
         ))}
       </Section>

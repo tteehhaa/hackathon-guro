@@ -380,15 +380,38 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     <Shell step={3} wide>
       <div className="no-print">
       <div className="mb-3">
-        <section className="summary-in rounded-[12px] border border-line bg-surface p-4" aria-label="검토 요약">
+        <section className="summary-in hero-soft rounded-[16px] border border-line p-5" aria-label="검토 요약">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[12px] text-muted">{analysis ? `${PARTY[analysis.review_context.reviewing_party]} 관점 · 준거법 ${analysis.review_context.governing_law ?? "확인되지 않음"}` : ROLE_LABEL[body.role]}</p>
-              <h1 className="mt-1 text-[26px] font-semibold leading-8">{p0 > 0 ? `서명 전 해결 ${p0}건` : leadLine(body.summary)}</h1>
+              <h1 className="mt-1 flex items-baseline gap-2 font-semibold">
+                {p0 > 0 ? (
+                  <>
+                    <span className="text-[18px]">서명 전 해결</span>
+                    <span className="text-[44px] leading-none text-[var(--sig-red)]">{p0}</span>
+                    <span className="text-[18px]">건</span>
+                  </>
+                ) : (
+                  <span className="text-[28px] leading-9">{leadLine(body.summary)}</span>
+                )}
+              </h1>
               {p0 > 0 ? <p className="mt-1 text-sm">{leadLine(body.summary)}{compare ? ` · 이전 검토 대비 ${compare}` : ""}</p> : compare ? <p className="mt-1 text-sm">이전 검토 대비 {compare}</p> : null}
             </div>
-            <p className="text-sm">확인 완료 {done}/{findings.length}</p>
+            <div className="flex items-center gap-2 rounded-[12px] bg-surface px-3 py-2 shadow-sm">
+              <svg viewBox="0 0 36 36" className="h-10 w-10" aria-hidden="true">
+                <circle cx="18" cy="18" r="15" fill="none" stroke="var(--line)" strokeWidth="4" />
+                <circle cx="18" cy="18" r="15" fill="none" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${findings.length ? (done / findings.length) * 94.2 : 0} 94.2`} transform="rotate(-90 18 18)" />
+              </svg>
+              <p className="text-sm leading-5"><span className="text-[12px] text-muted">사람 확인</span><br /><span className="font-semibold">{done}/{findings.length}</span></p>
+            </div>
           </div>
+          {findings.length ? (
+            <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-line" role="img" aria-label={`위험 ${body.summary.red}, 주의 ${body.summary.yellow}, 양호 ${body.summary.green}, 판단 보류 ${body.summary.review}`}>
+              {([["red", "var(--sig-red-line)"], ["yellow", "var(--sig-yellow-line)"], ["green", "var(--sig-green-line)"], ["review", "var(--sig-grey-line)"]] as const).map(([key, color]) =>
+                body.summary[key] ? <span key={key} style={{ width: `${(body.summary[key] / findings.length) * 100}%`, background: color }} /> : null,
+              )}
+            </div>
+          ) : null}
           <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm">
             <button type="button" className="inline-flex" onClick={showHighRisk}>
               <SignalMark color="red" label={`위험 ${body.summary.red}`} />
@@ -398,11 +421,16 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             <SignalMark color="review" label={`판단 보류 ${body.summary.review}`} />
           </p>
           {analysis?.pre_signing_checks.length ? (
-            <p className="mt-2 text-sm"><span className="font-medium">서명 전 확인:</span> {analysis.pre_signing_checks.slice(0, 4).join(" · ")}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="font-medium">서명 전 확인</span>
+              {analysis.pre_signing_checks.slice(0, 4).map((item) => (
+                <span key={item} className="rounded-full border border-[var(--sig-red-line)] bg-surface px-2.5 py-0.5 text-[12px]">{item.length > 40 ? `${item.slice(0, 40)}…` : item}</span>
+              ))}
+            </div>
           ) : null}
           <p className="mt-3 flex flex-wrap gap-2 text-[12px]">
             {(analysis ? reviewLabels(analysis.human_review) : [body.disclaimer, body.aiNotice]).map((label) => (
-              <span key={label} className="rounded-[6px] border border-line px-2 py-0.5">{label}</span>
+              <span key={label} className="rounded-full border border-line bg-surface px-2.5 py-0.5">{label}</span>
             ))}
           </p>
         </section>

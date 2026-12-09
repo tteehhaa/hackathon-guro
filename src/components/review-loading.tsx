@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import tips from "../../data/loading-tips.json";
+import { DocScanArt } from "./illustrations";
 
 const STEPS = [
   { label: "개인정보를 가리고 있습니다", hint: "이메일·전화번호 같은 정보는 외부로 보내지 않습니다." },
@@ -45,10 +46,16 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
 
   return (
     <div className="screen-enter">
-      <h1 className="text-[22px] font-semibold leading-8">계약서를 살펴보고 있습니다</h1>
-      <p className="mt-1 text-sm text-muted">서명 전에 챙길 점을 곧 알려드리겠습니다.</p>
-      <p className="mt-3 text-sm font-medium">{STEPS[step]?.label}</p>
-      <p className="text-xs text-muted">{STEPS[step]?.hint}</p>
+      <section className="hero-soft flex flex-col items-center rounded-[16px] border border-line px-5 py-6 text-center">
+        <DocScanArt className="h-32 w-44" />
+        <h1 className="mt-2 text-[22px] font-semibold leading-8 text-accent">계약서를 살펴보고 있습니다</h1>
+        <p className="mt-1 text-sm text-muted">서명 전에 챙길 점을 곧 알려드리겠습니다.</p>
+        <p className="mt-4 rounded-full bg-surface px-3 py-1 text-sm font-medium shadow-sm">{STEPS[step]?.label}</p>
+        <p className="mt-1 text-xs text-muted">{STEPS[step]?.hint}</p>
+        <div className="mt-3 h-1.5 w-48 overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <div className="h-full rounded-full bg-accent transition-all duration-700" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+        </div>
+      </section>
       <ol className="mt-3 space-y-1 text-sm">
         {STEPS.map(({ label }, index) => (
           <li key={label} className={index === step ? "font-semibold text-ink" : index < step ? "text-muted" : "text-muted/70"}>

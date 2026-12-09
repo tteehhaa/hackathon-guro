@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DocScanArt, PasteIcon, SampleIcon, ShieldIcon, UploadIcon } from "./illustrations";
 import { activateDraft } from "@/lib/client-store";
 import { MIN_CHARS } from "@/lib/types";
 import { Shell } from "./shell";
@@ -99,19 +100,28 @@ export default function UploadForm() {
 
   return (
     <Shell step={1}>
-      <h1 className="text-[20px] font-semibold leading-7">NDA 서명 전 확인할 조항을 정리합니다</h1>
+      <section className="hero-soft flex items-center justify-between gap-4 rounded-[16px] border border-line px-5 py-4">
+        <div>
+          <h1 className="text-[22px] font-semibold leading-8">NDA 서명 전 확인할 조항을 정리합니다</h1>
+          <p className="mt-1 text-sm text-muted">조항별 유불리, 협상 우선순위, 수정안 3단계를 한 화면에서 봅니다.</p>
+        </div>
+        <DocScanArt className="hidden h-24 w-32 shrink-0 sm:block" />
+      </section>
 
       <div className="mt-6 grid gap-2 sm:grid-cols-3" role="group" aria-label="시작 방법">
-        <button type="button" disabled={busy} onClick={() => void openSample("toxic")} className="flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 border-accent bg-accent text-white">
-          <span className="font-semibold">샘플로 해 보기</span>
+        <button type="button" disabled={busy} onClick={() => void openSample("toxic")} className="lift flex min-h-[132px] flex-col items-start gap-2 rounded-[14px] border p-4 text-left text-sm disabled:opacity-50 border-accent hero-accent text-white">
+          <SampleIcon />
+          <span className="text-[15px] font-semibold">샘플로 해 보기</span>
           <span className="mt-1 text-xs opacity-90">가상 NDA로 결과를 바로 봅니다.</span>
         </button>
-        <button type="button" disabled={busy} onClick={() => setMode("file")} aria-pressed={mode === "file"} className={`flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 bg-surface ${mode === "file" ? "border-accent" : "border-line"}`}>
-          <span className="font-semibold">파일 올리기</span>
+        <button type="button" disabled={busy} onClick={() => setMode("file")} aria-pressed={mode === "file"} className={`lift flex min-h-[132px] flex-col items-start gap-2 rounded-[14px] border p-4 text-left text-sm disabled:opacity-50 bg-surface ${mode === "file" ? "border-accent" : "border-line"}`}>
+          <UploadIcon />
+          <span className="text-[15px] font-semibold">파일 올리기</span>
           <span className="mt-1 text-xs text-muted">{formats}</span>
         </button>
-        <button type="button" disabled={busy} onClick={() => setMode("paste")} aria-pressed={mode === "paste"} className={`flex flex-col items-start rounded-[10px] border p-3 text-left text-sm disabled:opacity-50 bg-surface ${mode === "paste" ? "border-accent" : "border-line"}`}>
-          <span className="font-semibold">본문 붙여넣기</span>
+        <button type="button" disabled={busy} onClick={() => setMode("paste")} aria-pressed={mode === "paste"} className={`lift flex min-h-[132px] flex-col items-start gap-2 rounded-[14px] border p-4 text-left text-sm disabled:opacity-50 bg-surface ${mode === "paste" ? "border-accent" : "border-line"}`}>
+          <PasteIcon />
+          <span className="text-[15px] font-semibold">본문 붙여넣기</span>
           <span className="mt-1 text-xs text-muted">최대 12,000자</span>
         </button>
       </div>
@@ -140,7 +150,7 @@ export default function UploadForm() {
             setDragOver(false);
             void onFile(event.dataTransfer.files?.[0] ?? null);
           }}
-          className={`rounded-[10px] border bg-surface p-3 ${dragOver ? "border-accent" : "border-line"}`}
+          className={`rounded-[14px] border bg-surface p-3 ${dragOver ? "border-accent" : "border-line"}`}
         >
           {mode === "file" ? (
             <>
@@ -172,8 +182,8 @@ export default function UploadForm() {
         </label>
           )}
         </div>
-        <aside className="rounded-[10px] border border-line bg-surface p-3 text-xs leading-5" aria-label="개인정보 안내">
-          <p className="font-semibold text-sm">올리기 전에</p>
+        <aside className="hero-soft rounded-[14px] border border-line p-4 text-xs leading-5" aria-label="개인정보 안내">
+          <p className="flex items-center gap-1.5 text-sm font-semibold"><ShieldIcon />올리기 전에</p>
           <p className="mt-1">원문과 파일명은 서버에 저장하지 않습니다.</p>
           <p className="mt-1">이메일·전화번호는 지운 뒤 올려 주십시오.</p>
           <p className="mt-1">실제 계약서 대신 가상 문서로 시험해 주십시오.</p>

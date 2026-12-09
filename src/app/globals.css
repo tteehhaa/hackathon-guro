@@ -315,3 +315,28 @@ button:active {
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* NDA Brief 2.0 visual pass */
+.hero-soft {
+  background: linear-gradient(135deg, #eef4f2 0%, #f7faf9 55%, #ffffff 100%);
+}
+.hero-accent {
+  background: linear-gradient(135deg, #1e3a34 0%, #2f5a50 100%);
+}
+.scan-bar {
+  animation: scan-move 2.4s ease-in-out infinite;
+}
+@keyframes scan-move {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(78px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-bar { animation: none; }
+}
+.lift {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.lift:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(30, 58, 52, 0.12);
+}
