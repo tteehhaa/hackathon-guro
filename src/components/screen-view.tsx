@@ -175,14 +175,16 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
   if (notNda) {
     return (
       <Shell step={2}>
-        <h1 className="text-[20px] font-semibold leading-7">{notNda.verdict}</h1>
-        <button
-          type="button"
-          onClick={() => router.push(resetUploadState())}
-          className="mt-5 w-full rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white"
-        >
-          {notNda.primaryLabel}
-        </button>
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <h1 className="text-[20px] font-semibold leading-7">{notNda.verdict}</h1>
+          <button
+            type="button"
+            onClick={() => router.push(resetUploadState())}
+            className="mt-5 w-full max-w-sm rounded-[10px] bg-accent px-4 py-3 text-sm font-semibold text-white"
+          >
+            {notNda.primaryLabel}
+          </button>
+        </div>
       </Shell>
     );
   }
