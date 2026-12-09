@@ -1,20 +1,27 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { getPrisma, isDbConfigured } from "@/lib/prisma";
 
 async function createUser(formData: FormData) {
   "use server";
   const email = String(formData.get("email") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim() || null;
-  if (!email) return;
-  await prisma.user.upsert({ where: { email }, update: { name }, create: { email, name } });
+  if (!email || !isDbConfigured()) return;
+  await getPrisma().user.upsert({ where: { email }, update: { name }, create: { email, name } });
   revalidatePath("/");
 }
 
 async function UserList() {
   await connection(); // read fresh on every request
-  const users = await prisma.user.findMany({
+  if (!isDbConfigured()) {
+    return (
+      <p className="rounded-md border border-dashed border-zinc-300 p-4 text-sm text-zinc-500 dark:border-zinc-700">
+        Database not connected. Set <code>DATABASE_URL</code> to enable this demo.
+      </p>
+    );
+  }
+  const users = await getPrisma().user.findMany({
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { posts: true } } },
   });
