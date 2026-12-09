@@ -63,7 +63,7 @@ export function ShieldIcon() {
   );
 }
 
-/** NDA Brief mark: a brief (page) with a confirmed check. Same drawing as app/icon.svg. */
+/** NDA Brief mark: an otter face with a confirmed check. Same drawing as app/icon.svg. */
 export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
@@ -74,12 +74,27 @@ export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill="url(#logo-g)" />
-      <path d="M10.5 6.5h7.2l5.3 5.3v12.7a2 2 0 0 1-2 2H10.5a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" />
-      <path d="M17.7 6.5v4.3a1 1 0 0 0 1 1H23" fill="#cddbff" />
-      <rect x="11.3" y="14.6" width="8.6" height="1.9" rx=".95" fill="#2459f5" />
-      <rect x="11.3" y="18.6" width="5.4" height="1.9" rx=".95" fill="#2459f5" opacity=".4" />
-      <circle cx="22.6" cy="23.4" r="5.4" fill="#0f1218" />
-      <path d="M20.2 23.5l1.6 1.6 3.1-3.2" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="5.6" cy="13.2" r="2.3" fill="#7a4e2f" />
+      <circle cx="26.4" cy="13.2" r="2.3" fill="#7a4e2f" />
+      <ellipse cx="16" cy="17.2" rx="11.2" ry="9.4" fill="#8a5a38" />
+      <ellipse cx="16" cy="21" rx="8.6" ry="5.6" fill="#ecd2b4" />
+      <ellipse cx="16" cy="13" rx="5.5" ry="2.6" fill="#a87550" opacity=".7" />
+      <circle cx="11.3" cy="16" r="1.35" fill="#24160b" />
+      <circle cx="20.7" cy="16" r="1.35" fill="#24160b" />
+      <circle cx="11.7" cy="15.6" r=".45" fill="#fff" />
+      <circle cx="21.1" cy="15.6" r=".45" fill="#fff" />
+      <ellipse cx="13.6" cy="21.3" rx="2.6" ry="2" fill="#f6e2cb" />
+      <ellipse cx="18.4" cy="21.3" rx="2.6" ry="2" fill="#f6e2cb" />
+      <path d="M14.3 18.6h3.4a.9.9 0 0 1 .6 1.5l-1.7 1.4a.9.9 0 0 1-1.2 0l-1.7-1.4a.9.9 0 0 1 .6-1.5z" fill="#24160b" />
+      <g fill="#5b3a22">
+        <circle cx="12.6" cy="21.6" r=".35" />
+        <circle cx="13.8" cy="22.3" r=".35" />
+        <circle cx="19.4" cy="21.6" r=".35" />
+        <circle cx="18.2" cy="22.3" r=".35" />
+      </g>
+      <path d="M9.6 21.2l-3.4-.6M9.7 22.6l-3.2.5M22.4 21.2l3.4-.6M22.3 22.6l3.2.5" stroke="#f6e2cb" strokeWidth=".55" strokeLinecap="round" />
+      <circle cx="26" cy="26" r="4.4" fill="#0f1218" stroke="#fff" strokeWidth="1.1" />
+      <path d="M24.1 26.1l1.3 1.3 2.5-2.6" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
