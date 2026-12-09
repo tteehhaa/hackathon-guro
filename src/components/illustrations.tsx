@@ -62,3 +62,24 @@ export function ShieldIcon() {
     </svg>
   );
 }
+
+/** NDA Brief mark: a brief (page) with a confirmed check. Same drawing as app/icon.svg. */
+export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#1d4ed8" />
+          <stop offset="1" stopColor="#4f86ff" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#logo-g)" />
+      <path d="M10.5 6.5h7.2l5.3 5.3v12.7a2 2 0 0 1-2 2H10.5a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" />
+      <path d="M17.7 6.5v4.3a1 1 0 0 0 1 1H23" fill="#cddbff" />
+      <rect x="11.3" y="14.6" width="8.6" height="1.9" rx=".95" fill="#2459f5" />
+      <rect x="11.3" y="18.6" width="5.4" height="1.9" rx=".95" fill="#2459f5" opacity=".4" />
+      <circle cx="22.6" cy="23.4" r="5.4" fill="#0f1218" />
+      <path d="M20.2 23.5l1.6 1.6 3.1-3.2" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

@@ -142,43 +142,6 @@ function ClauseBlock({
       <span className={`hl hl-${tone}`}>{before}</span>
       {hasQuote ? <span className={`hl hl-quote-${tone}`}>{quote}</span> : null}
       {hasQuote ? <span className={`hl hl-${tone}`}>{after}</span> : null}
-      {selected && mark.detail ? (
-        <div
-          role="dialog"
-          aria-label={mark.detail.title}
-          className="popover absolute left-2 top-full z-30 mt-1 w-[min(24rem,calc(100%-1rem))] rounded-[10px] border border-line bg-surface p-3 text-left text-sm leading-[22px] shadow-lg"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <p className="font-semibold">{mark.detail.title}</p>
-          <p className="mt-2 text-[12px] font-medium">조항 요약</p>
-          <p className="mt-1">{mark.detail.reason}</p>
-          {mark.detail.checks.length > 0 ? (
-            <>
-              <p className="mt-2 text-[12px] font-medium">확인할 부분</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted" aria-label="확인할 부분">
-                {mark.detail.checks.map((line) => <li key={line}>{line}</li>)}
-              </ul>
-            </>
-          ) : null}
-          {mark.detail.suggestion ? (
-            <>
-              <p className="mt-2 text-[12px] font-medium">수정 예시</p>
-              <p className="mt-1 text-muted">{mark.detail.suggestion}</p>
-            </>
-          ) : null}
-          <button
-            type="button"
-            className="press mt-2 text-xs text-muted underline"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelect("");
-            }}
-          >
-            닫기
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Color } from "@/lib/types";
+import { LogoMark } from "./illustrations";
 
 /** `step` is kept for callers; the header no longer shows step links. */
 export function Shell({ wide, children }: { step: 1 | 2 | 3; wide?: boolean; children: ReactNode }) {
@@ -10,13 +11,11 @@ export function Shell({ wide, children }: { step: 1 | 2 | 3; wide?: boolean; chi
     <div className={`mx-auto flex min-h-full w-full flex-col px-4 ${wide ? "max-w-[1400px]" : "max-w-[720px]"}`}>
       <header className="no-print sticky top-0 z-30 border-b border-line bg-bg/95 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
-            <span className="flex items-center gap-1" aria-hidden="true">
-              <span className="lamp-square" />
-              <span className="lamp-tri" />
-              <span className="lamp-dot" />
+          <Link href="/" className="flex items-center gap-2" aria-label="NDA Brief 처음으로">
+            <LogoMark />
+            <span className="text-[17px] font-bold tracking-tight text-ink">
+              NDA<span className="ml-1 font-semibold text-accent">Brief</span>
             </span>
-            NDA Brief
           </Link>
           <div className="text-right text-[12px] leading-[18px] text-muted">
             <p>법률 자문이 아닌 검토 보조</p>

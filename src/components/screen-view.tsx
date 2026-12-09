@@ -14,23 +14,11 @@ import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
 import { ReviewLoading } from "./review-loading";
 import { CLIENT_REVIEW_TIMEOUT_MS } from "@/lib/review/budget";
 
-const MISSING_SHORT: Record<string, string> = {
-  definition: "정의",
-  exceptions: "예외",
-  term: "기간",
-  return_destroy: "반환·파기",
-};
-
 function headline(report: ScreenReport) {
-  const core = `핵심 조항 ${report.coreClauses.found}/${report.coreClauses.total}`;
   if (report.isNda.verdict === "not_nda") return report.contractTypeGuess.label ?? "NDA가 아닙니다. NDA만 검토합니다.";
-  const who = report.partyStructure === "mutual" ? "쌍방 " : report.partyStructure === "unilateral" ? "일방 " : "";
-  const checklist = report.missing.map((item) => MISSING_SHORT[item.item] ?? item.label);
-  const other = report.coreClauses.items.filter((item) => !item.found).map((item) => item.name);
-  const gap = checklist.length ? checklist : other;
-  const gapText = gap.length ? ` 빠진 조항 ${gap.length}건 (${gap.join(", ")}).` : "";
-  if (report.isNda.verdict === "ambiguous") return `NDA 여부가 불분명합니다. ${core}.${gapText}`;
-  return `${who}NDA입니다. ${core}.${gapText}`;
+  if (report.isNda.verdict === "ambiguous") return "NDA인지 분명하지 않습니다";
+  const type = report.partyStructure === "mutual" ? "Mutual NDA" : report.partyStructure === "unilateral" ? "Unilateral NDA" : "NDA";
+  return `${type}입니다`;
 }
 
 function locate(text: string, quote: string) {
@@ -191,7 +179,7 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
     return (
       <Shell step={2}>
         <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="hero-dark flex w-full max-w-lg flex-col items-center rounded-[18px] border px-6 py-10 text-center">
+          <div className="hero-band flex w-full max-w-lg flex-col items-center rounded-[18px] border px-6 py-10 text-center">
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">1차 판단</p>
           <h1 className="mt-2 text-[22px] font-bold leading-8 tracking-tight">{notNda.verdict}</h1>
           <button
@@ -212,11 +200,10 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
 
   const reportPane = (
     <div className="pane space-y-3">
-      <section className="hero-dark rounded-[16px] border p-5">
+      <section className="hero-band rounded-[16px] border p-5">
         <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">1차 판단</p>
         <h1 className="mt-2 text-[21px] font-bold leading-8 tracking-tight">{headline(report)}</h1>
         <p className="mt-3 flex flex-wrap gap-2 text-[12px]">
-          <span className="rounded-full border border-line bg-surface px-2.5 py-0.5">핵심 조항 {report.coreClauses.items.filter((item) => item.found).length}/{report.coreClauses.items.length}</span>
           <span className="rounded-full border border-line bg-surface px-2.5 py-0.5">NDA 외 계약 신호 {report.decisiveSignals.length ? `${report.decisiveSignals.length}건` : "없음"}</span>
         </p>
         {report.decisiveSignals.length ? (
@@ -272,20 +259,6 @@ export default function ScreenView({ docId = "" }: { docId?: string }) {
         ) : null}
       </div>
       {error ? <p className="mt-3 text-sm text-sig-red">{error}</p> : null}
-      <details className="mt-4 rounded-[10px] bg-bg px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium">근거 및 핵심 조항</summary>
-        <p className="mt-2">찾은 조항: {report.coreClauses.items.filter((item) => item.found).map((item) => `${item.name}(${item.clause})`).join(" · ") || "없음"}</p>
-        <p className="mt-1">못 찾은 핵심 조항: {report.coreClauses.items.filter((item) => !item.found).map((item) => item.name).join(" · ") || "없음"}</p>
-        <ul className="mt-2 space-y-1">
-          {report.evidence.map((item, index) => (
-            <li key={`${item.kind}-${index}`}>
-              <button type="button" className="text-left underline" onClick={() => focusMark(item.kind === "title" ? "title" : item.kind === "decisive" ? report.decisiveSignals.find((signal) => signal.cue === item.quote)?.signal ?? `e-${index}` : `core-${item.clause}`)}>
-                {item.clause ?? "제목"}: {item.quote}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </details>
       </div>
     </div>
   );

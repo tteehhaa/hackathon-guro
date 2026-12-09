@@ -270,8 +270,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
 
   const p0 = analysis ? analysis.clauses.filter((c) => c.negotiation_tier === "MUST_FIX").length : 0;
   const done = findings.filter((finding) => confirmed[String(finding.clause_id)]).length;
-  const structure = screen?.partyStructure === "mutual" ? "쌍방" : screen?.partyStructure === "unilateral" ? "일방" : "";
-  const core = screen ? `핵심 조항 ${screen.coreClauses.found}/${screen.coreClauses.total}` : "";
+  const structure = screen?.partyStructure === "mutual" ? "Mutual NDA" : screen?.partyStructure === "unilateral" ? "Unilateral NDA" : "";
 
   const signalPane = (
     <div className="pane space-y-2 pr-1">
@@ -378,7 +377,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     <Shell step={3} wide>
       <div className="no-print">
       <div className="mb-3">
-        <section className="summary-in hero-dark rounded-[16px] border p-5" aria-label="검토 요약">
+        <section className="summary-in hero-band rounded-[16px] border p-5" aria-label="검토 요약">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[12px] text-muted">{analysis ? `${PARTY[analysis.review_context.reviewing_party]} 관점 · 준거법 ${analysis.review_context.governing_law ?? "확인되지 않음"}` : ROLE_LABEL[body.role]}</p>
@@ -446,7 +445,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
               {(Object.keys(PURPOSE_LABEL) as Purpose[]).map((value) => <option key={value} value={value}>{PURPOSE_LABEL[value]}</option>)}
             </select>
           </label>
-          <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure} NDA` : ""}{core ? ` · ${core}` : ""}</span>
+          <span className="text-muted">{ROLE_LABEL[body.role]}{structure ? ` · ${structure}` : ""}</span>
         </div>
         {body.confidentialityOnly ? <p className="mt-2 text-sm">비밀유지 조항만 검토했습니다.</p> : null}
         {busy ? <p className="mt-1 text-xs text-muted">결과를 다시 불러오는 중입니다.</p> : null}
