@@ -78,7 +78,7 @@ export function SourcePane({
   if (cursor < text.length) nodes.push(<span key={`p-${cursor}`}>{text.slice(cursor)}</span>);
 
   return (
-    <div className="pane rounded-[10px] border border-line bg-surface">
+    <div className="pane rounded-[16px] border border-line bg-surface shadow-sm">
       <div className="sticky top-0 z-10 border-b border-line bg-surface px-3 py-2 text-[12px] leading-[18px]">
         {legend === "signal" ? <SignalLegend /> : <ScreenLegend />}
       </div>

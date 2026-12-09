@@ -29,9 +29,9 @@ export function ReviewLoading({ text, onCancel }: { text: string; onCancel: () =
 
   useEffect(() => {
     const timers = [
-      window.setTimeout(() => setStep(1), 2000),
-      window.setTimeout(() => setStep(2), 6000),
-      window.setTimeout(() => setStep(3), 12000),
+      window.setTimeout(() => setStep(1), 1300),
+      window.setTimeout(() => setStep(2), 2800),
+      window.setTimeout(() => setStep(3), 4300),
     ];
     const clock = window.setInterval(() => setSeconds((value) => value + 1), 1000);
     const rotate = window.setInterval(() => setSlide((value) => (value + 1) % slides.length), 6000);

@@ -19,10 +19,10 @@ import { Shell, SignalMark } from "./shell";
 import { SourcePane, scrollToId, type SourceMark } from "./source-pane";
 
 const TONE: Record<Color, string> = {
-  red: "border-[var(--sig-red-line)] bg-[var(--sig-red-soft)]",
-  yellow: "border-[var(--sig-yellow-line)] bg-[var(--sig-yellow-soft)]",
-  green: "border-[var(--sig-green-line)] bg-[var(--sig-green-soft)]",
-  review: "border-dashed border-[var(--sig-grey-line)] bg-[var(--sig-grey-soft)]",
+  red: "border-line border-l-[5px] border-l-[var(--sig-red-line)] bg-surface shadow-[0_1px_3px_rgba(15,18,24,0.06)]",
+  yellow: "border-line border-l-[5px] border-l-[var(--sig-yellow-line)] bg-surface shadow-[0_1px_3px_rgba(15,18,24,0.06)]",
+  green: "border-line border-l-[5px] border-l-[var(--sig-green-line)] bg-surface shadow-[0_1px_3px_rgba(15,18,24,0.06)]",
+  review: "border-dashed border-[var(--sig-grey-line)] border-l-[5px] bg-surface",
 };
 
 const SHORT: Record<Color, string> = { red: "위험", yellow: "주의", green: "양호", review: "판단 보류" };
@@ -292,8 +292,8 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             {SHORT[color]} {body.summary[color]}
           </FilterChip>
         ))}
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(-1)}>이전 위험</button>
-        <button type="button" className="rounded-[6px] border border-line px-2 py-1 text-xs" onClick={() => stepRed(1)}>다음 위험</button>
+        <button type="button" className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent" onClick={() => stepRed(-1)}>이전 위험</button>
+        <button type="button" className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent" onClick={() => stepRed(1)}>다음 위험</button>
       </div>
       {visible.map((finding) => {
         const id = String(finding.clause_id);
@@ -432,15 +432,17 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
             ))}
           </p>
         </section>
-        <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-sm">
-          {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
-            <button key={value} type="button" disabled={busy} onClick={() => void loadReview(value, false)} className={`rounded-[6px] border px-2 py-1 ${body.role === value ? "border-accent bg-surface font-semibold" : "border-line"}`}>
-              {ROLE_LABEL[value]}
-            </button>
-          ))}
-          <label className="inline-flex items-center gap-1">
+        <div className="no-print mt-3 flex flex-wrap items-center gap-3 rounded-[14px] border border-line bg-surface px-3 py-2 text-sm shadow-sm">
+          <div className="inline-flex rounded-[10px] bg-bg p-1" role="group" aria-label="관점">
+            {(Object.keys(ROLE_LABEL) as Role[]).map((value) => (
+              <button key={value} type="button" disabled={busy} onClick={() => void loadReview(value, false)} aria-pressed={body.role === value} className={`rounded-[8px] px-3 py-1 transition ${body.role === value ? "bg-surface font-semibold text-accent shadow-sm" : "text-muted hover:text-ink"}`}>
+                {ROLE_LABEL[value]}
+              </button>
+            ))}
+          </div>
+          <label className="inline-flex items-center gap-2 text-muted">
             목적
-            <select value={purpose} onChange={(event) => setPurpose(event.target.value as Purpose)} className="rounded-[6px] border border-line bg-surface px-2 py-1">
+            <select value={purpose} onChange={(event) => setPurpose(event.target.value as Purpose)} className="rounded-[8px] border border-line bg-surface px-2 py-1 text-ink">
               {(Object.keys(PURPOSE_LABEL) as Purpose[]).map((value) => <option key={value} value={value}>{PURPOSE_LABEL[value]}</option>)}
             </select>
           </label>
@@ -489,12 +491,12 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
           type="button"
           disabled={!letter}
           onClick={() => setLetterOpen(true)}
-          className="rounded-[6px] bg-accent px-3 py-2 font-semibold text-white disabled:border disabled:border-line disabled:bg-surface disabled:font-normal disabled:text-muted"
+          className="lift hero-accent rounded-[10px] px-4 py-2.5 font-semibold text-white disabled:border disabled:border-line disabled:bg-none disabled:bg-surface disabled:font-normal disabled:text-muted"
         >
           {letter ? "수정 요청서 복사" : "수정 요청 사항 없음"}
         </button>
-        <button type="button" disabled={busy} onClick={() => void loadReview(body.role, true)} className="rounded-[6px] border border-line bg-surface px-3 py-2">다시 검토</button>
-        <button type="button" onClick={() => window.print()} className="rounded-[6px] border border-line bg-surface px-3 py-2">인쇄</button>
+        <button type="button" disabled={busy} onClick={() => void loadReview(body.role, true)} className="lift rounded-[10px] border border-line bg-surface px-4 py-2.5">다시 검토</button>
+        <button type="button" onClick={() => window.print()} className="lift rounded-[10px] border border-line bg-surface px-4 py-2.5">인쇄</button>
         <button
           type="button"
           className="text-sm text-muted underline"
@@ -531,7 +533,7 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
 
 function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className={`rounded-full border px-2 py-1 text-xs ${active ? "border-accent bg-surface font-semibold" : "border-line"}`}>
+    <button type="button" onClick={onClick} aria-pressed={active} className={`rounded-full border px-3 py-1 text-xs transition ${active ? "border-accent bg-accent font-semibold text-white" : "border-line bg-surface hover:border-accent"}`}>
       {children}
     </button>
   );
