@@ -9,7 +9,7 @@ import { normalizeText } from "@/lib/review/normalize";
 import { revisionLetter } from "@/lib/revision-letter";
 import { decodeShare, type SharePayload } from "@/lib/share";
 import { PrintReport } from "./print-report";
-import { AnalysisBrief, ClauseDetail, PARTY } from "./analysis-brief";
+import { ClauseDetail, PARTY } from "./analysis-brief";
 import { buildAnalysis } from "@/lib/analysis/engine";
 import { reviewLabels } from "@/lib/analysis/policy";
 import type { ClauseAnalysis } from "@/lib/analysis/schema";
@@ -120,19 +120,17 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
     () => (body && sourceText ? buildAnalysis(body, sourceText, { governingLaw: screen?.governingLaw ?? null }) : null),
     [body, sourceText, screen],
   );
-  const { detailOf, numericOf } = useMemo(() => {
+  const detailOf = useMemo(() => {
     const detail = new Map<number, ClauseAnalysis>();
-    const numeric = new Map<string, number>();
     if (body && analysis) {
       for (const chunk of body.chunks) {
         const found = analysis.clauses.find((c) => c.clause_id === chunk.stableId);
         if (found) {
           detail.set(chunk.id, found);
-          numeric.set(found.clause_id, chunk.id);
         }
       }
     }
-    return { detailOf: detail, numericOf: numeric };
+    return detail;
   }, [body, analysis]);
 
   const choose = useCallback((id: string, from: "source" | "card") => {
@@ -512,22 +510,6 @@ export default function ReviewView({ docId = "" }: { docId?: string }) {
       </div>
       {message ? <p className="mt-2 text-sm">{message}</p> : null}
       {body.notices.map((notice) => <p key={notice} className="mt-1 text-sm text-muted">{notice}</p>)}
-      {analysis ? (
-        <AnalysisBrief
-          analysis={analysis}
-          onPick={(clauseId) => {
-            const id = numericOf.get(clauseId);
-            if (id === undefined) return;
-            setFilter("all");
-            setSelectedId(String(id));
-            window.setTimeout(() => {
-              document.querySelector(".review-grid")?.scrollIntoView({ block: "start" });
-              document.getElementById(`card-${id}`)?.scrollIntoView({ block: "nearest" });
-              document.getElementById(`src-clause-${id}`)?.scrollIntoView({ block: "nearest" });
-            }, 0);
-          }}
-        />
-      ) : null}
       </div>
       {letterOpen && letter ? (
         <div className="no-print fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-label="수정 요청서">
