@@ -10,7 +10,14 @@ export type LlmFailure = {
   meta?: LlmMeta;
 };
 /** Response facts for traces: why generation stopped, token counts, and the API error message if any. */
-export type LlmMeta = { finishReason: string | null; usage: Record<string, number> | null; error: string | null };
+export type LlmMeta = {
+  finishReason: string | null;
+  usage: Record<string, number> | null;
+  error: string | null;
+  /** The model that produced this result, and the failure that made us switch to it, if any. */
+  model?: string;
+  fallbackFrom?: { model: string; status: number; error: string | null } | null;
+};
 export type LlmText = { ok: true; text: string; status: number; meta?: LlmMeta };
 
 export function errorCodeFor(failure: LlmFailure): string {
@@ -120,8 +127,34 @@ export async function generateReview(
 ): Promise<LlmText | LlmFailure> {
   const config = llmConfig();
   if (!config.live) return { ok: false, status: 0, kind: "empty" };
-  const result = await postJson(config.model, reviewRequestBody(role, chunks, context, maxOutputTokens), timeoutMs, config.key, parent);
-  return settle(result.status, result.json);
+  const body = reviewRequestBody(role, chunks, context, maxOutputTokens);
+  const started = Date.now();
+  // Keep time for the fallback model when the budget allows it.
+  const reserve = config.fallbackModel && timeoutMs > 40_000 ? 20_000 : 0;
+  return generateWithFallback(config, body, timeoutMs, started, reserve, parent);
+}
+
+/** Main model first; on overload (503/500/502) try the fallback model once with the time left. */
+async function generateWithFallback(
+  config: ReturnType<typeof llmConfig>,
+  body: unknown,
+  timeoutMs: number,
+  started: number,
+  reserve: number,
+  parent?: AbortSignal,
+): Promise<LlmText | LlmFailure> {
+  const primary = await postJson(config.model, body, timeoutMs - reserve, config.key, parent);
+  const firstResult = withModel(settle(primary.status, primary.json), config.model, null);
+  const overloaded = primary.status === 503 || primary.status === 500 || primary.status === 502;
+  const left = timeoutMs - (Date.now() - started);
+  if (!overloaded || !config.fallbackModel || config.fallbackModel === config.model || left < 5000 || parent?.aborted) return firstResult;
+  const second = await postJson(config.fallbackModel, body, left, config.key, parent);
+  return withModel(settle(second.status, second.json), config.fallbackModel, { model: config.model, status: primary.status, error: firstResult.meta?.error ?? null });
+}
+
+function withModel<T extends LlmText | LlmFailure>(result: T, model: string, fallbackFrom: LlmMeta["fallbackFrom"]): T {
+  const meta: LlmMeta = { finishReason: null, usage: null, error: null, ...result.meta, model, fallbackFrom };
+  return { ...result, meta };
 }
 
 function settle(status: number, json: GeminiResponse): LlmText | LlmFailure {

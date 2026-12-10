@@ -28,6 +28,7 @@ export type AiTestReport = {
   started_at: string;
   finished_at: string;
   model: string;
+  fallback_model: string;
   thinking_level: string;
   live: boolean;
   note: string;
@@ -107,6 +108,7 @@ export async function runAiTest(sample: SampleId = "toxic"): Promise<AiTestRepor
     started_at: started,
     finished_at: new Date().toISOString(),
     model: config.live ? config.model : "mock",
+    fallback_model: config.fallbackModel,
     thinking_level: THINKING_LEVEL,
     live: config.live,
     note: "가상 샘플 문서만 사용합니다. 결과는 저장하지 않고 이 응답으로만 내려보냅니다. ai_passed가 false면 AI 테스트는 통과가 아닙니다.",

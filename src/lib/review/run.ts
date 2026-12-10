@@ -40,6 +40,9 @@ export type ReviewTrace = {
   system_prompt: string;
   calls: {
     clause_ids: number[];
+    /** Model that gave this result (the fallback model when the main one was overloaded). */
+    model: string | null;
+    fallback_from: { model: string; status: number; error: string | null } | null;
     user_prompt: string;
     ok: boolean;
     status: number;
@@ -160,6 +163,8 @@ async function enrichReview(
       }
       trace.calls.push({
         clause_ids: group.map((chunk) => chunk.id),
+        model: result.meta?.model ?? null,
+        fallback_from: result.meta?.fallbackFrom ?? null,
         user_prompt: userPromptFor(role, group, context),
         ok: result.ok,
         status: result.status,
@@ -217,7 +222,9 @@ async function enrichReview(
   }
   const notices = [...ruled.notices, "규칙 탐지 후 AI가 계약 전체 문맥으로 조항을 분석했습니다."];
   if (lowered) notices.push("AI가 위험을 더 낮게 본 조항은 규칙 판정을 유지했습니다. 사람 확인이 필요합니다.");
-  return pack(text, role, purpose, chunks, findings, "live", "규칙 탐지 + AI 문맥 분석", llmConfig().model, notices, confidentialityOnly, null);
+  const answered = [...new Set(results.flatMap((result) => (result.ok && result.meta?.model ? [result.meta.model] : [])))];
+  if (answered.some((model) => model !== llmConfig().model)) notices.push(`주 모델이 혼잡해 일부 조항은 ${answered.filter((m) => m !== llmConfig().model).join(", ")} 모델로 분석했습니다.`);
+  return pack(text, role, purpose, chunks, findings, "live", "규칙 탐지 + AI 문맥 분석", answered.join("+") || llmConfig().model, notices, confidentialityOnly, null);
 }
 
 function errorCodeOf(failure: LlmFailure) {
