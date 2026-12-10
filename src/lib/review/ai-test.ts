@@ -3,6 +3,7 @@ import { validateAnalysis, type AnalysisV2 } from "../analysis/schema";
 import { llmConfig } from "../config";
 import { readSample } from "../samples";
 import type { ReviewBody, Role, SampleId } from "../types";
+import { THINKING_LEVEL } from "./llm";
 import { newTrace, reviewDocument, type ReviewTrace } from "./run";
 
 /** Per-role result of one real AI run beside the rules-only baseline. Contains only the fictional sample, never user text. */
@@ -27,6 +28,7 @@ export type AiTestReport = {
   started_at: string;
   finished_at: string;
   model: string;
+  thinking_level: string;
   live: boolean;
   note: string;
   roles: AiTestRole[];
@@ -96,13 +98,16 @@ export async function runAiTest(sample: SampleId = "toxic"): Promise<AiTestRepor
   const started = new Date().toISOString();
   const text = readSample(sample);
   const config = llmConfig();
-  const roles = await Promise.all((["receiving", "disclosing"] as Role[]).map((role) => runRole(text, role, 100_000)));
+  // One role after the other: fewer concurrent calls against the per-minute quota.
+  const roles: AiTestRole[] = [];
+  for (const role of ["receiving", "disclosing"] as Role[]) roles.push(await runRole(text, role, 120_000));
   return {
     kind: "nda-brief-ai-test",
     sample,
     started_at: started,
     finished_at: new Date().toISOString(),
     model: config.live ? config.model : "mock",
+    thinking_level: THINKING_LEVEL,
     live: config.live,
     note: "가상 샘플 문서만 사용합니다. 결과는 저장하지 않고 이 응답으로만 내려보냅니다. ai_passed가 false면 AI 테스트는 통과가 아닙니다.",
     roles,

@@ -139,13 +139,14 @@ async function enrichReview(
   };
   const doc = { text, ids: new Set(chunks.map((chunk) => chunk.id)) };
   const report = trace?.validation ?? emptyReport();
-  const groups = splitGroups(sent, Math.max(1, Math.ceil(sent.length / 4)));
+  // Three clauses per call: each finding carries a full structured detail, so output (and thinking) needs room.
+  const groups = splitGroups(sent, Math.max(1, Math.ceil(sent.length / 3)));
   const callGroup = async (group: Chunk[], retried: boolean): Promise<LlmText | LlmFailure> => {
-    const budget = Math.min(45_000, remaining() - 2500);
+    const budget = Math.min(90_000, remaining() - 2500);
     const at = Date.now();
     const result: LlmText | LlmFailure = signal.aborted || budget < 5000
       ? { ok: false, status: 504, kind: "timeout" }
-      : await generateReview(role, group, budget, signal, context);
+      : await generateReview(role, group, budget, signal, context, 16_384);
     if (trace) {
       let parsed = false;
       let parseError: string | null = null;
@@ -176,7 +177,9 @@ async function enrichReview(
     return result;
   };
   let results = await Promise.all(groups.map((group) => callGroup(group, false)));
-  const retryAt = results.flatMap((result, index) => (!result.ok && result.kind === "http" && result.status >= 500 ? [index] : []));
+  // Retry once on a server error or a per-minute quota hit (after a short wait), never on a 4xx request error.
+  const retryAt = results.flatMap((result, index) => (!result.ok && ((result.kind === "http" && result.status >= 500) || result.kind === "rate") ? [index] : []));
+  if (retryAt.some((index) => results[index]?.ok === false && (results[index] as LlmFailure).kind === "rate")) await sleep(6000);
   if (retryAt.length > 0 && remaining() > 15_000 && !signal.aborted) {
     const retried = await Promise.all(retryAt.map((index) => callGroup(groups[index] ?? [], true)));
     results = results.slice();
@@ -364,7 +367,7 @@ async function liveReview(
   const callGroup = (group: Chunk[]) => {
     const budget = Math.min(20_000, remaining() - 2500);
     if (signal.aborted || budget < 4000) return Promise.resolve({ ok: false as const, status: 504, kind: "timeout" as const });
-    return generateReview(role, group, budget, signal);
+    return generateReview(role, group, budget, signal, undefined, 16_384);
   };
   let results = await Promise.all(groups.map((group) => callGroup(group)));
   const retryAt = results.flatMap((result, index) => (!result.ok && result.kind === "http" && result.status >= 500 ? [index] : []));
@@ -444,10 +447,15 @@ export async function reviewDocument(input: {
       const work = aiMode === "enrich"
         ? enrichReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal, deadline, input.trace)
         : liveReview(text, input.role, input.purpose, input.confidentialityOnly, controller.signal);
-      return await Promise.race([
-        work,
-        sleep(deadline).then(() => fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout")),
-      ]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<ReviewBody>((resolve) => {
+        timer = setTimeout(() => resolve(fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "timeout")), deadline);
+      });
+      try {
+        return await Promise.race([work, late]);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch {
       return fallbackBody(text, input.role, input.purpose, input.confidentialityOnly, "http");
     }

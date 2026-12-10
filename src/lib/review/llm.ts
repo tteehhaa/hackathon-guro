@@ -85,8 +85,14 @@ async function postJson(model: string, body: unknown, timeoutMs: number, key: st
   }
 }
 
+/**
+ * Thinking level the model accepts. gemini-3.8-flash rejects "minimal" with HTTP 400 (only low / medium / high),
+ * so every review call failed and fell back to rules while it was set to minimal. "low" is accepted by every text model we use.
+ */
+export const THINKING_LEVEL = "LOW";
+
 /** The exact request body sent to Gemini for a review call. Exported so admin traces can show the real input. */
-export function reviewRequestBody(role: Role, chunks: Chunk[], context?: PromptContext) {
+export function reviewRequestBody(role: Role, chunks: Chunk[], context?: PromptContext, maxOutputTokens = 8192) {
   return {
     systemInstruction: { parts: [{ text: systemPrompt() }] },
     contents: [{ role: "user", parts: [{ text: userPrompt(role, chunks, context) }] }],
@@ -95,9 +101,9 @@ export function reviewRequestBody(role: Role, chunks: Chunk[], context?: PromptC
       topP: 1,
       topK: 1,
       candidateCount: 1,
-      maxOutputTokens: 8192,
+      maxOutputTokens,
       seed: 7,
-      thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },
+      thinkingConfig: { thinkingLevel: THINKING_LEVEL, includeThoughts: false },
       responseMimeType: "application/json",
       responseJsonSchema: FINDING_SCHEMA,
     },
@@ -110,10 +116,11 @@ export async function generateReview(
   timeoutMs: number,
   parent?: AbortSignal,
   context?: PromptContext,
+  maxOutputTokens?: number,
 ): Promise<LlmText | LlmFailure> {
   const config = llmConfig();
   if (!config.live) return { ok: false, status: 0, kind: "empty" };
-  const result = await postJson(config.model, reviewRequestBody(role, chunks, context), timeoutMs, config.key, parent);
+  const result = await postJson(config.model, reviewRequestBody(role, chunks, context, maxOutputTokens), timeoutMs, config.key, parent);
   return settle(result.status, result.json);
 }
 
@@ -163,8 +170,8 @@ export async function pingGemini(timeoutMs = 8000): Promise<number> {
     {
       contents: [{ role: "user", parts: [{ text: "Reply with the single word ok." }] }],
       generationConfig: {
-        maxOutputTokens: 16,
-        thinkingConfig: { thinkingLevel: "MINIMAL", includeThoughts: false },
+        maxOutputTokens: 64,
+        thinkingConfig: { thinkingLevel: THINKING_LEVEL, includeThoughts: false },
       },
     },
     timeoutMs,
