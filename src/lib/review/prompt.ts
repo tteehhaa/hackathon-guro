@@ -14,7 +14,15 @@ export function systemPrompt(): string {
 }
 
 /** Rule signal for one clause, sent as a hint the model may disagree with. */
-export type RuleSignal = { clause_id: number; issue_type: string; colors: Record<Role, Color> };
+export type RuleSignal = {
+  clause_id: number;
+  issue_type: string;
+  colors: Record<Role, Color>;
+  /** Clause-interaction effects found by rules; raised=true means this effect raised that party's colour. */
+  notes?: { for_party: "receiving" | "disclosing"; raised: boolean; effect: string }[];
+};
+
+const attr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** Whole-document context: every clause is shown; findings are asked only for the target ids. */
 export type PromptContext = { document: Chunk[]; signals: RuleSignal[] };
@@ -26,7 +34,14 @@ export function userPrompt(role: Role, chunks: Chunk[], context?: PromptContext)
   const ids = chunks.map((chunk) => chunk.id);
   const signals = context?.signals.filter((signal) => ids.includes(signal.clause_id)) ?? [];
   const signalXml = signals.length
-    ? `<rule_signals>\n${signals.map((s) => `<signal clause_id="${s.clause_id}" issue_type="${s.issue_type}" receiving="${s.colors.receiving}" disclosing="${s.colors.disclosing}" mutual="${s.colors.mutual}"/>`).join("\n")}\n</rule_signals>\n`
+    ? `<rule_signals>\n${signals
+        .map((sig) => {
+          const head = `<signal clause_id="${sig.clause_id}" issue_type="${sig.issue_type}" receiving="${sig.colors.receiving}" disclosing="${sig.colors.disclosing}" mutual="${sig.colors.mutual}"`;
+          const notes = sig.notes ?? [];
+          if (!notes.length) return `${head}/>`;
+          return `${head}>\n${notes.map((n) => `<interaction for="${n.for_party}" raised="${n.raised}">${attr(n.effect)}</interaction>`).join("\n")}\n</signal>`;
+        })
+        .join("\n")}\n</rule_signals>\n`
     : "";
   return `<our_role>${role}</our_role>\n<document>\n${document}\n</document>\n${signalXml}<analyze_clause_ids>${ids.join(",")}</analyze_clause_ids>\nanalyze_clause_ids의 clause id마다 finding 하나씩. quote는 해당 clause에서 40자 이내로 그대로 복사. reason·checks·suggestion은 사실 요약 규칙을 따르고, 평가와 근거는 detail에 쓴다. detail의 source_references는 원문 그대로. 다른 조항이 이 조항의 효과를 바꾸면 related_clauses와 party_assessments에 반영한다. 법령 조문·판례를 지어내지 않는다. revision_options는 MUST_FIX·SHOULD_NEGOTIATE일 때만.`;
 }

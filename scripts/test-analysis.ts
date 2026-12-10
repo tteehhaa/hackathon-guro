@@ -532,5 +532,20 @@ await test("[19] AI trace: validation report records accepted and rejected items
   assert(out.findings[0]!.detail!.related_clauses.length === 1, "related kept");
 });
 
+await test("[20] AI receives rule signals after the clause-interaction pass, with reasons", async () => {
+  const { reviewRequestBody } = await import("../src/lib/review/llm");
+  const { applyInteractions } = await import("../src/lib/review/interactions");
+  const { findingsFromRules } = await import("../src/lib/review/rules-lite");
+  const ruled = findingsFromRules(toxic, "receiving", "rules");
+  const adjusted = applyInteractions(ruled.findings, ruled.chunks.map((c) => ({ id: c.id, number: c.number, text: c.text })));
+  const signals = adjusted.map((f) => ({ clause_id: f.clause_id, issue_type: f.issue_type, colors: f.colors, notes: (f.interactions ?? []).map((x) => ({ for_party: x.for_party, raised: x.raised, effect: x.effect })) }));
+  const residual = ruled.chunks.find((c) => /Residual/.test(c.heading))!;
+  const body = reviewRequestBody("receiving", [residual], { document: ruled.chunks, signals });
+  const user = body.contents[0]!.parts[0]!.text;
+  assert(new RegExp(`clause_id="${residual.id}" issue_type="residuals" receiving="yellow"`).test(user), "Art.5 sent as yellow for receiving");
+  assert(/<interaction for="receiving" raised="true">'unaided memory'/.test(user), "reason sent");
+  assert(systemPrompt().includes("signal 안의 interaction"), "prompt explains interactions");
+});
+
 console.log(failed === 0 ? "\nanalysis tests passed" : `\nanalysis tests failed ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

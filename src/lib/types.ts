@@ -1,5 +1,5 @@
 export const RULES_VERSION = "r2";
-export const PROMPT_VERSION = "p4";
+export const PROMPT_VERSION = "p4b";
 export const DISCLAIMER = "법률 자문이 아닌 검토 보조";
 export const AI_NOTICE = "AI 초안 — 사람 확인 전";
 export const MIN_CHARS = 80;

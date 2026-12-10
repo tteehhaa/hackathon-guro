@@ -138,7 +138,13 @@ async function enrichReview(
   const { map, sent } = maskedChunks(chunks);
   const context: PromptContext = {
     document: sent,
-    signals: ruled.findings.map((finding) => ({ clause_id: finding.clause_id, issue_type: finding.issue_type, colors: finding.colors })),
+    // Signals already carry the clause-interaction pass, with its reasons, so the model sees why a colour was raised.
+    signals: applyInteractions(ruled.findings, chunks.map((chunk) => ({ id: chunk.id, number: chunk.number, text: chunk.text }))).map((finding) => ({
+      clause_id: finding.clause_id,
+      issue_type: finding.issue_type,
+      colors: finding.colors,
+      notes: (finding.interactions ?? []).map((x) => ({ for_party: x.for_party, raised: x.raised, effect: x.effect })),
+    })),
   };
   const doc = { text, ids: new Set(chunks.map((chunk) => chunk.id)) };
   const report = trace?.validation ?? emptyReport();
