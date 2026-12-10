@@ -1,0 +1,378 @@
+{
+  "mode": "live",
+  "modeLabel": "규칙 판정",
+  "disclaimer": "법률 자문이 아닌 검토 보조",
+  "aiNotice": "AI 초안 — 사람 확인 전",
+  "docHash": "9c491ba07eb7255e",
+  "reviewKey": "9c491ba07eb7255e:disclosing:p3:gemini-3.8-flash",
+  "promptVersion": "p3",
+  "model": "gemini-3.8-flash",
+  "deduped": false,
+  "role": "disclosing",
+  "purpose": "sign",
+  "confidentialityOnly": false,
+  "chunks": [
+    {
+      "id": 1,
+      "stableId": "1:ddd6250dcaa6",
+      "number": "Article 1",
+      "heading": "Definition of Confidential Information",
+      "start": 332,
+      "end": 759
+    },
+    {
+      "id": 2,
+      "stableId": "2:f1234d5711fa",
+      "number": "Article 2",
+      "heading": "Purpose",
+      "start": 760,
+      "end": 943
+    },
+    {
+      "id": 3,
+      "stableId": "3:478a53c89ddc",
+      "number": "Article 3",
+      "heading": "Confidentiality Obligations",
+      "start": 944,
+      "end": 1242
+    },
+    {
+      "id": 4,
+      "stableId": "4:0697d678f747",
+      "number": "Article 4",
+      "heading": "Term",
+      "start": 1243,
+      "end": 1325
+    },
+    {
+      "id": 5,
+      "stableId": "5:ad38205b394b",
+      "number": "Article 5",
+      "heading": "Residual Knowledge",
+      "start": 1326,
+      "end": 1526
+    },
+    {
+      "id": 6,
+      "stableId": "6:391cc0e76d78",
+      "number": "Article 6",
+      "heading": "Non-Solicitation",
+      "start": 1527,
+      "end": 1734
+    },
+    {
+      "id": 7,
+      "stableId": "7:89003af7853f",
+      "number": "Article 7",
+      "heading": "Remedies",
+      "start": 1735,
+      "end": 1966
+    },
+    {
+      "id": 8,
+      "stableId": "8:b9c4d3b4f0d4",
+      "number": "Article 8",
+      "heading": "Indemnity",
+      "start": 1967,
+      "end": 2170
+    },
+    {
+      "id": 9,
+      "stableId": "9:67af6ae50650",
+      "number": "Article 9",
+      "heading": "Retention",
+      "start": 2171,
+      "end": 2315
+    },
+    {
+      "id": 10,
+      "stableId": "10:29c12a767faf",
+      "number": "Article 10",
+      "heading": "Governing Law and Jurisdiction",
+      "start": 2316,
+      "end": 2523
+    },
+    {
+      "id": 11,
+      "stableId": "11:27f8664daee9",
+      "number": "Article 11",
+      "heading": "Miscellaneous",
+      "start": 2524,
+      "end": 2864
+    }
+  ],
+  "findings": [
+    {
+      "clause_id": 1,
+      "issue_type": "scope",
+      "issue": "비밀정보 범위",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "표시 여부와 관계없이 비밀정보를 정하는 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "any and all information, in any form, whether or not marked as confidential, tha",
+      "quote_span": {
+        "start": 415,
+        "end": 495
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 2,
+      "issue_type": "purpose",
+      "issue": "사용 목적",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
+      },
+      "color": "green",
+      "reason": "정보의 사용 목적을 한정하는 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "solely for the purpose of evaluating a possible supply relationship with the Dis",
+      "quote_span": {
+        "start": 832,
+        "end": 912
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 3,
+      "issue_type": "strict_liability",
+      "issue": "비밀유지 의무",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "yellow",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "과실과 관계없이 책임을 정하는 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "regardless of fault or the care taken.",
+      "quote_span": {
+        "start": 1203,
+        "end": 1241
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 4,
+      "issue_type": "term_survival",
+      "issue": "비밀유지 기간",
+      "colors": {
+        "disclosing": "yellow",
+        "receiving": "red",
+        "mutual": "red"
+      },
+      "color": "yellow",
+      "reason": "비밀유지 기간의 종료 시점을 정하지 않은 조항입니다.",
+      "suggestion": "",
+      "checks": [
+        "비밀유지 의무가 끝나는 시점을 확인할 수 있습니다."
+      ],
+      "quote": "in perpetuity.",
+      "quote_span": {
+        "start": 1310,
+        "end": 1324
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 5,
+      "issue_type": "residuals",
+      "issue": "잔존 지식",
+      "colors": {
+        "disclosing": "red",
+        "receiving": "green",
+        "mutual": "yellow"
+      },
+      "color": "red",
+      "reason": "기억에 남은 정보의 사용에 관한 조항입니다.",
+      "suggestion": "Residual use shall not include trade secrets, and shall not extend to documents, files, or copies.",
+      "checks": [
+        "잔존 지식에서 영업비밀이 빠지는지 확인할 수 있습니다.",
+        "문서·파일·사본이 범위 밖인지 확인할 수 있습니다.",
+        "잔존 지식에 특허 실시가 포함되는지 확인할 수 있습니다."
+      ],
+      "quote": "unaided memory of its personnel as a result of access to Confidential Informatio",
+      "quote_span": {
+        "start": 1443,
+        "end": 1523
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 6,
+      "issue_type": "non_solicit",
+      "issue": "경업·인력 유인",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "비밀유지와 별도로 채용·경업을 제한하는 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "shall not solicit, hire, or engage any employee or contractor of the Disclosing",
+      "quote_span": {
+        "start": 1629,
+        "end": 1708
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 7,
+      "issue_type": "remedies",
+      "issue": "구제",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "금지명령 등 구제 수단에 관한 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "without posting any bond. The Receiving Party has no corresponding right to seek",
+      "quote_span": {
+        "start": 1837,
+        "end": 1917
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 8,
+      "issue_type": "indemnity",
+      "issue": "손해배상",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "red",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "위반 시 손해 보상·위약금에 관한 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "indemnify and hold harmless the Disclosing Party against all losses, liabilities",
+      "quote_span": {
+        "start": 2014,
+        "end": 2094
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 9,
+      "issue_type": "retention",
+      "issue": "반환·파기",
+      "colors": {
+        "disclosing": "red",
+        "receiving": "green",
+        "mutual": "yellow"
+      },
+      "color": "red",
+      "reason": "비밀정보의 반환·삭제에 관한 조항입니다.",
+      "suggestion": "On written request, the recipient shall return or destroy Confidential Information, except one copy required by law.",
+      "checks": [
+        "요청 시 반환·삭제 의무가 있는지 확인할 수 있습니다.",
+        "보관이 허용되는 사본의 범위를 확인할 수 있습니다.",
+        "삭제 사실을 알리는 절차가 있는지 확인할 수 있습니다."
+      ],
+      "quote": "no obligation to return or delete any of it.",
+      "quote_span": {
+        "start": 2270,
+        "end": 2314
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 10,
+      "issue_type": "jurisdiction",
+      "issue": "준거법·관할",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "yellow",
+        "mutual": "yellow"
+      },
+      "color": "green",
+      "reason": "한쪽 법원의 전속 관할을 정하는 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "exclusive jurisdiction.",
+      "quote_span": {
+        "start": 2499,
+        "end": 2522
+      },
+      "confidence": "high",
+      "source": "rules"
+    },
+    {
+      "clause_id": 11,
+      "issue_type": "boilerplate",
+      "issue": "기타",
+      "colors": {
+        "disclosing": "green",
+        "receiving": "green",
+        "mutual": "green"
+      },
+      "color": "green",
+      "reason": "계약 변경 등 절차에 관한 조항입니다.",
+      "suggestion": "",
+      "checks": [],
+      "quote": "entire agreement of the Parties on its subject matter and may be amended only in",
+      "quote_span": {
+        "start": 2572,
+        "end": 2652
+      },
+      "confidence": "high",
+      "source": "rules"
+    }
+  ],
+  "summary": {
+    "red": 2,
+    "yellow": 1,
+    "green": 8,
+    "review": 0
+  },
+  "summaryByRole": {
+    "disclosing": {
+      "red": 2,
+      "yellow": 1,
+      "green": 8,
+      "review": 0
+    },
+    "receiving": {
+      "red": 5,
+      "yellow": 2,
+      "green": 4,
+      "review": 0
+    },
+    "mutual": {
+      "red": 1,
+      "yellow": 8,
+      "green": 2,
+      "review": 0
+    }
+  },
+  "notices": [
+    "문서 안에 검토 결과를 바꾸라는 문장이 있어 무시했습니다."
+  ],
+  "rulesVersion": "r2",
+  "errorCode": null
+}
