@@ -134,6 +134,9 @@ export async function generateReview(
   return generateWithFallback(config, body, timeoutMs, started, reserve, parent);
 }
 
+/** Longest wait on the main model when a fallback is available. A healthy answer takes about 15 seconds. */
+const PRIMARY_WAIT_MS = 40_000;
+
 /** Main model first; on overload (503/500/502) try the fallback model once with the time left. */
 async function generateWithFallback(
   config: ReturnType<typeof llmConfig>,
@@ -143,9 +146,11 @@ async function generateWithFallback(
   reserve: number,
   parent?: AbortSignal,
 ): Promise<LlmText | LlmFailure> {
-  const primary = await postJson(config.model, body, timeoutMs - reserve, config.key, parent);
+  // A main model that hangs under load is as unusable as one that answers 503: cap its wait so the fallback still has time.
+  const primaryWait = reserve ? Math.min(PRIMARY_WAIT_MS, timeoutMs - reserve) : timeoutMs;
+  const primary = await postJson(config.model, body, primaryWait, config.key, parent);
   const firstResult = withModel(settle(primary.status, primary.json), config.model, null);
-  const overloaded = primary.status === 503 || primary.status === 500 || primary.status === 502;
+  const overloaded = primary.status === 503 || primary.status === 500 || primary.status === 502 || (primary.status === 504 && !parent?.aborted);
   const left = timeoutMs - (Date.now() - started);
   if (!overloaded || !config.fallbackModel || config.fallbackModel === config.model || left < 5000 || parent?.aborted) return firstResult;
   const second = await postJson(config.fallbackModel, body, left, config.key, parent);
