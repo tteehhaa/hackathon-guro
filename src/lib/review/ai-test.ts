@@ -19,7 +19,7 @@ export type AiTestRole = {
   analysis_validation: { ok: boolean; errors: string[] };
   rules_only: AnalysisV2;
   ratio: { clauses: number; rules_only: number; ai_only: number; rules_plus_ai: number; ai_raised: number; ai_lower_kept_rule: number; ai_held: number };
-  diff: { clause: string; rules: string; final: string; ai_colors: string | null; decision: string }[];
+  diff: { clause: string; rules: string; final: string; ai_colors: string | null; decision: string; raised_by_interaction: string[] }[];
 };
 
 export type AiTestReport = {
@@ -89,6 +89,7 @@ async function runRole(text: string, role: Role, deadlineMs: number): Promise<Ai
         final: brief(analysis, c.clause_id),
         ai_colors: m?.ai ? `${m.ai.receiving}/${m.ai.disclosing}/${m.ai.mutual}` : null,
         decision: m?.decision ?? "-",
+        raised_by_interaction: c.interactions.filter((x) => x.changes_risk).map((x) => `${x.for_party}: ${x.effect.slice(0, 80)}`),
       };
     }),
   };

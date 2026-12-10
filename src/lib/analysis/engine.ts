@@ -179,7 +179,11 @@ function clauseOf(finding: Finding, body: ReviewBody, text: string, governingLaw
   const role = body.role;
   const k = knowledgeFor(finding.issue_type);
   const d = finding.detail;
-  const ownDetail = d && d.for_role === role ? d : undefined;
+  // The model's priority, reasons and revisions were written for its own colour. If rules or clause interactions
+  // made the final colour more severe, those would contradict the clause's risk, so the rule-side ones are used.
+  const SEV: Record<Color, number> = { review: 0, green: 1, yellow: 2, red: 3 };
+  const outranked = Boolean(finding.signals && SEV[finding.colors[role]] > SEV[finding.signals.ai[role]]);
+  const ownDetail = d && d.for_role === role && !outranked ? d : undefined;
   const color = finding.colors[role];
   const risk = RISK_OF[color];
   const receiving = position(finding.colors.receiving, finding.colors.disclosing);

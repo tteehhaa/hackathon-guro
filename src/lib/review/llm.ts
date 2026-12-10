@@ -137,7 +137,7 @@ export async function generateReview(
 /** Longest wait on the main model when a fallback is available. A healthy answer takes about 15 seconds. */
 const PRIMARY_WAIT_MS = 40_000;
 
-/** Main model first; on overload (503/500/502) try the fallback model once with the time left. */
+/** Main model first; on overload or quota (429/503/500/502, or no answer in time) try the fallback model once with the time left. */
 async function generateWithFallback(
   config: ReturnType<typeof llmConfig>,
   body: unknown,
@@ -150,7 +150,8 @@ async function generateWithFallback(
   const primaryWait = reserve ? Math.min(PRIMARY_WAIT_MS, timeoutMs - reserve) : timeoutMs;
   const primary = await postJson(config.model, body, primaryWait, config.key, parent);
   const firstResult = withModel(settle(primary.status, primary.json), config.model, null);
-  const overloaded = primary.status === 503 || primary.status === 500 || primary.status === 502 || (primary.status === 504 && !parent?.aborted);
+  // 429: the free-tier quota is counted per model, so the fallback model usually still has room.
+  const overloaded = [429, 500, 502, 503].includes(primary.status) || (primary.status === 504 && !parent?.aborted);
   const left = timeoutMs - (Date.now() - started);
   if (!overloaded || !config.fallbackModel || config.fallbackModel === config.model || left < 5000 || parent?.aborted) return firstResult;
   const second = await postJson(config.fallbackModel, body, left, config.key, parent);
